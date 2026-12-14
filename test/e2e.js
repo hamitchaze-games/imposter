@@ -343,13 +343,13 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await p2.evaluate(() => { window.__shared = null; Object.defineProperty(navigator, 'share', { configurable: true, value: d => { window.__shared = d; return Promise.resolve(); } }); });
   await p2.click('[data-a="share"]');
   const shared = await p2.evaluate(() => window.__shared);
-  assert.ok(shared && shared.text.includes('https://yarinzaks.github.io/imposter/') && shared.text.includes('המתחזה'), 'native share gets the message and the link');
+  assert.ok(shared && shared.text.includes('https://hamitchaze-games.github.io/imposter/') && shared.text.includes('המתחזה'), 'native share gets the message and the link');
   assert.ok(await p2.isHidden('#modal'), 'no extra sheet when the device shares');
   await p2.evaluate(() => { Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); });
   await p2.click('[data-a="share"]');
   const wa = await p2.getAttribute('#modal a.btn', 'href');
-  assert.ok(wa.startsWith('https://wa.me/?text=') && decodeURIComponent(wa).includes('https://yarinzaks.github.io/imposter/'), 'whatsapp link carries the game link');
-  assert.equal(await p2.inputValue('#modal .linkbox'), 'https://yarinzaks.github.io/imposter/');
+  assert.ok(wa.startsWith('https://wa.me/?text=') && decodeURIComponent(wa).includes('https://hamitchaze-games.github.io/imposter/'), 'whatsapp link carries the game link');
+  assert.equal(await p2.inputValue('#modal .linkbox'), 'https://hamitchaze-games.github.io/imposter/');
   await p2.click('[data-a="copylink"]');
   await p2.waitForFunction(() => document.querySelector('[data-a="copylink"]').textContent !== 'העתקת הקישור');
   if (process.env.SHOTS) await p2.screenshot({ path: path.join(process.env.SHOTS, 'share.png') });
