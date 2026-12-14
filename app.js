@@ -290,7 +290,7 @@
   window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home') render(); });
 
   // ----- שיתוף לחברים -----
-  var SHARE_URL = 'https://yarinzaks.github.io/imposter/';
+  var SHARE_URL = 'https://hamitchaze-games.github.io/imposter/';
   var SHARE_MSG = 'המתחזה - משחק חברה לטלפון אחד 🎭\n' +
     'כולם רואים מילה סודית, חוץ מאחד. צריך לגלות מי המתחזה.\n' +
     'חינם ובלי הרשמה. פותחים את הקישור, ואפשר גם ללחוץ שם על "התקנה למסך הבית" כדי לשמור כאפליקציה:';
@@ -306,11 +306,11 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.6';
+  var VERSION = '1.7';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'קטגוריית "גס ושובב" (18+) נהייתה גסה ומצחיקה הרבה יותר, עם מעל 200 מילים.',
-    'הקטגוריה עדיין כבויה עד שמדליקים אותה במסך הקטגוריות.'
+    'המשחק עבר לכתובת חדשה: hamitchaze-games.github.io/imposter',
+    'כפתור השיתוף לחברים שולח עכשיו את הקישור החדש.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
