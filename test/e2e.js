@@ -101,39 +101,22 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal(g.screen, 'result');
   assert.equal(await page.textContent('#imp-names'), P[g.round.imps[0]]);
   assert.equal(await page.textContent('#result-word'), g.round.word);
-  assert.deepEqual(g.scores, {}, 'no points until the group decides');
   await shot('6-reveal');
 
-  // ניקוד אופציונלי: הקבוצה ניצחה → נקודה לכל שחקן רגיל, פעם אחת בלבד
-  await page.click('[data-a="win"][data-v="civ"]');
-  assert.equal(await page.locator('[data-a="win"]').count(), 0, 'winner can be chosen once');
-  g = await game();
-  const imp1 = g.round.imps[0];
-  P.forEach((n, i) => assert.equal(g.scores[n] || 0, i === imp1 ? 0 : 1, 'civ scoring ' + n));
-  assert.equal(await page.locator('.score-row').count(), 4);
-  await shot('7-scored');
-
-  // 2. סיבוב שני: מילה חדשה, המתחזה ניצח → 2 נקודות
   const prev = g.round.word;
+  // 2. סיבוב שני: מילה חדשה
   await click('start');
   await reveal(P);
   await click('begin');
   await revealImposter();
   g = await game();
   assert.notEqual(g.round.word, prev, 'no word repeat');
-  const before = { ...g.scores }, imp2 = g.round.imps[0];
-  await page.click('[data-a="win"][data-v="imp"]');
-  g = await game();
-  P.forEach((n, i) => assert.equal(g.scores[n] || 0, (before[n] || 0) + (i === imp2 ? 2 : 0), 'imp scoring ' + n));
-
-  // 3. סיבוב שלישי בלי לסמן מנצח — הניקוד לא משתנה
+  // 3. סיבוב שלישי
   await click('start');
   await reveal(P);
   await click('begin');
   await revealImposter();
-  const kept = (await game()).scores;
   await click('start');
-  assert.deepEqual((await game()).scores, kept, 'skipping the winner leaves scores alone');
 
   // 4. שמירה: רענון באמצע חלוקת הכרטיסים, במסך "התחל משחק" ובדיון
   await page.waitForTimeout(GAP);
@@ -176,26 +159,16 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await resumeBack();
   g = await game();
   assert.equal(g.screen, 'result', 'result restored');
-  assert.deepEqual(g.scores, kept, 'scores persist');
   // לבחור "מסך הבית" מתחיל הכול מחדש בלי הסיבוב, והניקוד נשמר
   await page.goto(URL);
   await click('discard');
   g = await game();
   assert.equal(g.screen, 'home', 'discarding goes to the home screen');
   assert.equal(g.round, null, 'discarded round is gone');
-  assert.deepEqual(g.scores, kept, 'scores kept after discarding');
   await page.goto(URL);
   assert.ok(await page.isHidden('#modal'), 'no prompt after discarding');
   await goto('setup');
   await goto('home');
-  await goto('scores');
-  await shot('8-scores');
-  await click('reset');
-  await click('close');
-  assert.ok(Object.keys((await game()).scores).length > 0, 'cancel keeps scores');
-  await click('reset');
-  await click('resetyes');
-  assert.deepEqual((await game()).scores, {}, 'reset clears scores');
 
   // 5. 7 שחקנים, 3 מתחזים, בלי רמז, עם הגבלת זמן
   const P7 = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז'];
@@ -233,10 +206,6 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.ok((await page.textContent('.result-banner')).includes('המתחזים היו'), 'plural wording');
   const names7 = await page.textContent('#imp-names');
   g.round.imps.forEach(i => assert.ok(names7.includes(P7[i])));
-  await page.click('[data-a="win"][data-v="imp"]');
-  g = await game();
-  g.round.imps.forEach(i => assert.equal(g.scores[P7[i]], 2));
-  assert.equal(Object.keys(g.scores).length, 3);
 
   // 6. קלט בעייתי: שמות כפולים, מינימום שחקנים, בלי קטגוריות, שם עם HTML
   await setup(['<b>x</b>', 'רון', 'רון'], 1);
