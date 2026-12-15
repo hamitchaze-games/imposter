@@ -197,15 +197,6 @@ input[type=text]:focus { outline: none; border-bottom: 2px solid var(--red); }
 .kv span { color: var(--soft); }
 .kv b { text-align: left; display: inline-flex; align-items: center; gap: 6px; }
 .kv b .ic { width: 22px; height: 22px; }
-.score-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
-.score-row + .score-row { border-top: 1.5px dashed #c9bfa8; }
-.rank { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink); display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 1.25rem; line-height: 1; padding-top: 2px; }
-.rank.r1 { background: var(--mustard); }
-.rank.r2 { background: #cfc9bb; }
-.rank.r3 { background: #d99a6c; }
-.score-row .nm { flex: 1; font-weight: 700; word-break: break-word; }
-.score-row .pts { font-family: var(--display); font-weight: 700; font-size: 1.9rem; line-height: 1; min-width: 26px; text-align: left; }
-.score-row .delta { color: var(--teal); font-size: .9rem; font-weight: 900; direction: ltr; }
 
 .modal { position: fixed; inset: 0; background: rgba(29,27,23,.6); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
 .modal[hidden] { display: none; }

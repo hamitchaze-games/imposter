@@ -24,9 +24,9 @@
     timerMin: 3,
     cats: familyCats(), // קטגוריית המבוגרים כבויה עד שבוחרים בה
     seenCats: CATS.map(function (c) { return c.id; }),
-    scores: {},
     used: [],
     round: null,
+    resume: null,
     error: ''
   };
 
@@ -47,27 +47,27 @@
         var seen = Array.isArray(d.seenCats) ? d.seenCats : ['food', 'animals', 'places', 'jobs', 'objects', 'sports', 'israel', 'holidays', 'home', 'transport', 'nature', 'school', 'feelings', 'tech'];
         CATS.forEach(function (c) { if (!c.adult && seen.indexOf(c.id) === -1 && S.cats.indexOf(c.id) === -1) S.cats.push(c.id); });
       }
-      if (d.scores && typeof d.scores === 'object') S.scores = d.scores;
       if (Array.isArray(d.used)) S.used = d.used;
-      // חזרה לאפליקציה מתחילה במסך הבית. רק טעינה מחדש שאנחנו עצמנו ביקשנו (עדכון גרסה) משמרת את הסיבוב
+      // סיבוב שלא הסתיים: אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים אותו ישר,
+      // ובחזרה רגילה לאפליקציה שואלים אם להמשיך או להתחיל מחדש במסך הבית
       var keep = false;
       try { keep = sessionStorage.getItem(KEEP_KEY) === '1'; sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
       var r = d.round;
-      if (keep && r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
-          Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.outcome)) {
+      if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
+          Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.revealed)) {
         r.shown = false; r.peek = false; r.paused = true;
-        S.round = r; S.screen = d.screen;
+        if (keep) { S.round = r; S.screen = d.screen; } else { S.resume = { screen: d.screen, round: r }; }
       }
       S.imposters = clampImposters(d.imposters | 0 || 1);
     } catch (e) { /* נתונים פגומים — מתחילים מחדש */ }
   }
-  function save(keepRound) {
+  function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         players: S.players, imposters: S.imposters, hint: S.hint, sound: S.sound, timerOn: S.timerOn, timerMin: S.timerMin,
-        cats: S.cats, seenCats: S.seenCats, scores: S.scores, used: S.used,
-        screen: keepRound && IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
-        round: keepRound && IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
+        cats: S.cats, seenCats: S.seenCats, used: S.used,
+        screen: S.resume ? S.resume.screen : (IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null),
+        round: S.resume ? S.resume.round : (IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null)
       }));
     } catch (e) { /* אחסון לא זמין */ }
   }
@@ -142,7 +142,6 @@
           tone(c, 196, 0.52, 0.7, 'sawtooth', 0.09); tone(c, 294, 0.52, 0.7, 'triangle', 0.12); tone(c, 392, 0.52, 0.8, 'triangle', 0.1);
         });
       },
-      win: function () { play(function (c) { [392, 494, 587, 784].forEach(function (f, k) { tone(c, f, k * 0.11, k === 3 ? 0.45 : 0.14, 'triangle', 0.15); }); }); },
       low: function () { play(function (c) { tone(c, 660, 0, 0.06, 'sine', 0.08); }); },
       timeup: function () { play(function (c) { [0, 0.22, 0.44].forEach(function (at) { tone(c, 740, at, 0.16, 'square', 0.1); }); tone(c, 370, 0.66, 0.5, 'square', 0.1); }); }
     };
@@ -193,7 +192,7 @@
       turn: 0, shown: false,
       starter: rand(ns.length),
       timed: S.timerOn, left: S.timerOn ? S.timerMin * 60 : 0, paused: false,
-      outcome: null, deltas: {}
+      revealed: false
     };
     tapAt = Date.now();
     go('reveal');
@@ -208,23 +207,6 @@
   }
 
   function isImp(i) { return S.round.imps.indexOf(i) !== -1; }
-
-  // ניקוד — אופציונלי: הקבוצה מחליטה בעצמה מי ניצח אחרי החשיפה
-  function award(winner) {
-    var r = S.round;
-    if (!r || !r.outcome || r.outcome.winner) return;
-    r.outcome.winner = winner;
-    Snd.win();
-    r.deltas = {};
-    S.players.forEach(function (n, i) {
-      var d = 0;
-      if (winner === 'civ' && !isImp(i)) d = 1;
-      if (winner === 'imp' && isImp(i)) d = 2;
-      if (d) { r.deltas[n] = d; S.scores[n] = (S.scores[n] || 0) + d; }
-    });
-    save();
-    render();
-  }
 
   // ---------- טיימר ----------
   var tick = null;
@@ -319,13 +301,21 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.9';
+  var VERSION = '1.10';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'כשחוזרים לאפליקציה אחרי שיצאתם ממנה, המשחק נפתח במסך הבית.',
-    'סיבוב שלא הסתיים לא נשמר, אבל ההגדרות והניקוד נשארים.'
+    'אם יצאתם באמצע סיבוב, כשחוזרים המשחק שואל אם להמשיך את הסיבוב או לחזור למסך הבית ולהתחיל מחדש.',
+    'טבלת הניקוד הוסרה, כי בכל פעם משחקים אנשים אחרים.'
   ];
   var VER_KEY = 'hamitchaze.ver';
+
+  function resumeSheet() {
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="סיבוב שלא הסתיים">' +
+      '<h2>יש סיבוב שלא הסתיים</h2><p class="sub">להמשיך מאיפה שעצרתם, או להתחיל הכול מחדש במסך הבית?</p>' +
+      '<button class="btn" data-a="resume">המשך את הסיבוב</button>' +
+      '<button class="btn secondary" data-a="discard">מסך הבית, הכול חדש</button></div>';
+  }
+  function askResume() { modal.innerHTML = resumeSheet(); modal.hidden = false; }
 
   function newsSheet() {
     return '<div class="sheet" role="dialog" aria-modal="true" aria-label="מה חדש">' +
@@ -339,7 +329,7 @@
     try { last = localStorage.getItem(VER_KEY); } catch (e) { return; }
     if (last === VERSION) return;
     if (last || returning) {
-      if (S.screen !== 'home') return; // נציג בפעם הבאה שפותחים במסך הבית
+      if (S.screen !== 'home' || S.resume) return; // נציג בפעם הבאה שפותחים במסך הבית
       modal.innerHTML = newsSheet(); modal.hidden = false;
     }
     try { localStorage.setItem(VER_KEY, VERSION); } catch (e) {}
@@ -347,7 +337,6 @@
  // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
 
   V.home = function () {
-    var hasScores = Object.keys(S.scores).length > 0;
     return '<section class="screen center">' +
       '<div class="grow"></div>' +
       '<div class="hero">' + logoSvg() + '<span class="stamp">סודי ביותר</span></div>' +
@@ -356,10 +345,7 @@
       '<div class="grow"></div>' +
       '<div class="stack" style="width:100%">' +
       '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
-      (hasScores
-        ? '<div class="btn-row"><button class="btn secondary" data-a="rules">איך משחקים?</button>' +
-          '<button class="btn secondary" data-a="go" data-v="scores">טבלת ניקוד</button></div>'
-        : '<button class="btn secondary" data-a="rules">איך משחקים?</button>') +
+      '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
       '<button class="btn secondary" data-a="share">' + icon('share') + 'שיתוף לחברים</button>' +
       '</div><p class="ver">' + (canInstall() ? '<button class="link" data-a="install">התקנה למסך הבית</button> · ' : '') + 'גרסה ' + VERSION + '</p></section>';
   };
@@ -465,46 +451,20 @@
   };
 
   V.result = function () {
-    var r = S.round, w = r.outcome.winner, many = r.imps.length > 1;
+    var r = S.round, many = r.imps.length > 1;
     var imps = r.imps.map(function (i) { return esc(S.players[i]); }).join(many && r.imps.length === 2 ? ' ו' : ', ');
-    var scoring = w
-      ? '<div class="panel"><h3>' + (w === 'civ' ? 'הקבוצה ניצחה' : (many ? 'המתחזים ניצחו' : 'המתחזה ניצח')) + ' — ניקוד</h3>' + scoreRows(r.deltas) + '</div>'
-      : '<div class="panel"><h3>מי ניצח בסיבוב? (לא חובה)</h3><div class="btn-row">' +
-        '<button class="btn good small" style="flex:1" data-a="win" data-v="civ">הקבוצה</button>' +
-        '<button class="btn danger small" style="flex:1" data-a="win" data-v="imp">' + (many ? 'המתחזים' : 'המתחזה') + '</button></div></div>';
     return '<section class="screen">' +
-      '<div class="result-banner ' + (w === 'civ' ? 'civ' : 'imp') + '" data-winner="' + (w || '') + '">' + xl('mask') +
+      '<div class="result-banner imp">' + xl('mask') +
       '<p class="sub">' + (many ? 'המתחזים היו' : 'המתחזה היה') + '</p><h2 id="imp-names">' + imps + '</h2></div>' +
       '<div class="panel">' +
       '<div class="kv"><span>המילה הסודית</span><b id="result-word">' + esc(r.word) + '</b></div>' +
       '<div class="kv"><span>קטגוריה</span><b>' + icon(r.cat.id) + esc(r.cat.name) + '</b></div></div>' +
-      scoring +
       '<div class="grow"></div>' +
       '<button class="btn" data-a="start">' + icon('again') + 'סיבוב נוסף</button>' +
       '<button class="btn secondary" data-a="go" data-v="setup">שינוי שחקנים והגדרות</button></section>';
   };
 
   function xl(name) { return icon(name).replace('class="ic ', 'class="ic ic-xl '); }
-
-  function scoreRows(deltas) {
-    var list = deltas
-      ? S.players.map(function (n) { return { n: n, p: S.scores[n] || 0 }; })
-      : Object.keys(S.scores).map(function (n) { return { n: n, p: S.scores[n] }; });
-    list.sort(function (a, b) { return b.p - a.p; });
-    if (!list.length) return '<p class="sub">עדיין אין ניקוד</p>';
-    return list.map(function (x, i) {
-      return '<div class="score-row"><span class="rank r' + (i + 1) + '">' + (i + 1) + '</span><span class="nm">' + esc(x.n) + '</span>' +
-        (deltas && deltas[x.n] ? '<span class="delta">+' + deltas[x.n] + '</span>' : '') +
-        '<span class="pts">' + x.p + '</span></div>';
-    }).join('');
-  }
-
-  V.scores = function () {
-    return '<section class="screen">' +
-      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>טבלת ניקוד</h2></div>' +
-      '<div class="panel">' + scoreRows(null) + '</div><div class="grow"></div>' +
-      '<button class="btn danger" data-a="reset">איפוס ניקוד</button></section>';
-  };
 
   function rulesSheet() {
     return '<div class="sheet" role="dialog" aria-modal="true" aria-label="איך משחקים"><h2>איך משחקים?</h2><ol>' +
@@ -513,7 +473,7 @@
       '<li>כל שחקן בתורו אומר <b>מילה אחת</b> שקשורה למילה הסודית. מספיק ברור כדי להוכיח שאתם יודעים, מספיק עמום כדי שהמתחזה לא יבין.</li>' +
       '<li>המתחזה מנסה להשתלב ולנחש מה המילה.</li>' +
       '<li>מתווכחים, חושדים ומחליטים יחד מי המתחזה — ואז לוחצים על <b>חשיפה</b>.</li>' +
-      '<li><b>ניקוד (לא חובה):</b> אחרי החשיפה אפשר לסמן מי ניצח. נקודה לכל שחקן רגיל, או 2 נקודות לכל מתחזה.</li></ol>' +
+      '</ol>' +
       '<button class="btn" data-a="close">הבנתי</button></div>';
   }
 
@@ -602,6 +562,15 @@
       modal.innerHTML = installSheet(); modal.hidden = false;
     },
     close: function () { modal.hidden = true; modal.innerHTML = ''; },
+    resume: function () {
+      var rs = S.resume; S.resume = null;
+      modal.hidden = true; modal.innerHTML = '';
+      if (!rs) return;
+      S.round = rs.round; S.screen = rs.screen;
+      render();
+      if (S.screen === 'discuss') runTimer();
+    },
+    discard: function () { S.resume = null; save(); modal.hidden = true; modal.innerHTML = ''; },
     add: function () {
       if (S.players.length < MAX_PLAYERS) S.players.push('');
       render();
@@ -660,27 +629,17 @@
     },
     revealyes: function () {
       A.close();
-      S.round.outcome = { winner: null };
-      S.round.deltas = {};
+      S.round.revealed = true;
       vibrate([80, 60, 80]);
       go('result');
       Snd.reveal();
       confetti();
     },
-    win: function (v) { award(v); },
-    reset: function () {
-      modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true"><h2>לאפס את הניקוד?</h2>' +
-        '<p class="sub">כל הנקודות של כל השחקנים יימחקו.</p>' +
-        '<button class="btn danger" data-a="resetyes">כן, לאפס</button>' +
-        '<button class="btn secondary" data-a="close">ביטול</button></div>';
-      modal.hidden = false;
-    },
-    resetyes: function () { S.scores = {}; save(); A.close(); go('home'); }
   };
 
-  var QUIET = ['show', 'next', 'begin', 'revealyes', 'win']; // לפעולות האלה יש צליל משלהן
+  var QUIET = ['show', 'next', 'begin', 'revealyes']; // לפעולות האלה יש צליל משלהן
   document.addEventListener('click', function (e) {
-    if (e.target === modal) return A.close();
+    if (e.target === modal) return S.resume ? null : A.close();
     var el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
     var fn = A[el.dataset.a];
@@ -697,7 +656,7 @@
     var nxt = inputs[+e.target.dataset.i + 1];
     if (nxt) nxt.focus(); else e.target.blur();
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) A.close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden && !S.resume) A.close(); });
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     try {
@@ -720,7 +679,7 @@
     bar.id = 'update';
     bar.setAttribute('role', 'status');
     bar.innerHTML = '<span>יש גרסה חדשה של המשחק</span><button type="button">עדכון</button>';
-    bar.querySelector('button').addEventListener('click', function () { save(true); try { sessionStorage.setItem(KEEP_KEY, '1'); } catch (e) {} location.reload(); });
+    bar.querySelector('button').addEventListener('click', function () { save(); try { sessionStorage.setItem(KEEP_KEY, '1'); } catch (e) {} location.reload(); });
     document.body.appendChild(bar);
   }
 
@@ -728,7 +687,7 @@
   try { returning = !!localStorage.getItem('hamitchaze.v1'); } catch (e) {}
   load();
   render();
-  whatsNew(returning);
+  if (S.resume) askResume(); else whatsNew(returning);
   if (S.screen === 'discuss') runTimer();
   window.__game = S; // לבדיקות
 })();
