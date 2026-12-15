@@ -7,6 +7,7 @@
   var modal = document.getElementById('modal');
   var CATS = window.CATEGORIES;
 
+  var KEEP_KEY = 'hamitchaze.keep';
   var IN_ROUND = ['reveal', 'ready', 'discuss', 'result'];
 
   function familyCats() {
@@ -48,8 +49,11 @@
       }
       if (d.scores && typeof d.scores === 'object') S.scores = d.scores;
       if (Array.isArray(d.used)) S.used = d.used;
+      // חזרה לאפליקציה מתחילה במסך הבית. רק טעינה מחדש שאנחנו עצמנו ביקשנו (עדכון גרסה) משמרת את הסיבוב
+      var keep = false;
+      try { keep = sessionStorage.getItem(KEEP_KEY) === '1'; sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
       var r = d.round;
-      if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
+      if (keep && r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
           Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.outcome)) {
         r.shown = false; r.peek = false; r.paused = true;
         S.round = r; S.screen = d.screen;
@@ -57,13 +61,13 @@
       S.imposters = clampImposters(d.imposters | 0 || 1);
     } catch (e) { /* נתונים פגומים — מתחילים מחדש */ }
   }
-  function save() {
+  function save(keepRound) {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         players: S.players, imposters: S.imposters, hint: S.hint, sound: S.sound, timerOn: S.timerOn, timerMin: S.timerMin,
         cats: S.cats, seenCats: S.seenCats, scores: S.scores, used: S.used,
-        screen: IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
-        round: IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
+        screen: keepRound && IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
+        round: keepRound && IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
       }));
     } catch (e) { /* אחסון לא זמין */ }
   }
@@ -315,11 +319,11 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.8';
+  var VERSION = '1.9';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'כשיש כמה מתחזים, כל אחד מקבל עכשיו רמז אחר, כך שהמתחזים לא יכולים לזהות זה את זה.',
-    'לכל מילה יש כמה רמזים, והרמז מתחלף בין סיבוב לסיבוב.'
+    'כשחוזרים לאפליקציה אחרי שיצאתם ממנה, המשחק נפתח במסך הבית.',
+    'סיבוב שלא הסתיים לא נשמר, אבל ההגדרות והניקוד נשארים.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
@@ -716,7 +720,7 @@
     bar.id = 'update';
     bar.setAttribute('role', 'status');
     bar.innerHTML = '<span>יש גרסה חדשה של המשחק</span><button type="button">עדכון</button>';
-    bar.querySelector('button').addEventListener('click', function () { save(); location.reload(); });
+    bar.querySelector('button').addEventListener('click', function () { save(true); try { sessionStorage.setItem(KEEP_KEY, '1'); } catch (e) {} location.reload(); });
     document.body.appendChild(bar);
   }
 
