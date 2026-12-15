@@ -315,11 +315,11 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.7';
+  var VERSION = '1.8';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'המשחק עבר לכתובת חדשה: hamitchaze-games.github.io/imposter',
-    'כפתור השיתוף לחברים שולח עכשיו את הקישור החדש.'
+    'כשיש כמה מתחזים, כל אחד מקבל עכשיו רמז אחר, כך שהמתחזים לא יכולים לזהות זה את זה.',
+    'לכל מילה יש כמה רמזים, והרמז מתחלף בין סיבוב לסיבוב.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
@@ -375,7 +375,7 @@
       setting('mask', 'מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
       setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
       (S.timerOn ? setting('', 'זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
-      setting('bulb', 'רמז למתחזה', 'המתחזה מקבל מילה אחת שקשורה למילה הסודית', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
+      setting('bulb', 'רמז למתחזה', 'כל מתחזה מקבל מילה אחת שקשורה למילה הסודית', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
       setting('sound', 'צלילים', 'אפקטים קוליים במשחק', '<button class="switch' + (S.sound ? ' on' : '') + '" data-a="sound" role="switch" aria-checked="' + S.sound + '" aria-label="צלילים"></button>') +
       '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
