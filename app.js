@@ -25,6 +25,7 @@
     seenCats: CATS.map(function (c) { return c.id; }),
     scores: {},
     used: [],
+    hintLog: {},
     round: null,
     error: ''
   };
@@ -48,6 +49,7 @@
       }
       if (d.scores && typeof d.scores === 'object') S.scores = d.scores;
       if (Array.isArray(d.used)) S.used = d.used;
+      if (d.hintLog && typeof d.hintLog === 'object' && !Array.isArray(d.hintLog)) S.hintLog = d.hintLog;
       var r = d.round;
       if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
           Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.outcome)) {
@@ -61,7 +63,7 @@
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         players: S.players, imposters: S.imposters, hint: S.hint, sound: S.sound, timerOn: S.timerOn, timerMin: S.timerMin,
-        cats: S.cats, seenCats: S.seenCats, scores: S.scores, used: S.used,
+        cats: S.cats, seenCats: S.seenCats, scores: S.scores, used: S.used, hintLog: S.hintLog,
         screen: IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
         round: IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
       }));
@@ -164,9 +166,15 @@
   // לכל מתחזה רמז אחר (כשיש מספיק רמזים למילה), כדי שמתחזים לא יזהו זה את זה לפי הרמז
   function imposterHints(cat, word, imps) {
     var all = (cat.hintsAll && cat.hintsAll[word]) || [cat.hints[word] || ''];
-    var pool = shuffle(all.slice());
-    var out = {};
-    imps.forEach(function (p, k) { out[p] = pool[k % pool.length] || ''; });
+    var key = cat.id + ':' + word;
+    var seen = S.hintLog[key] || [];
+    // קודם רמזים שהמילה הזאת עוד לא נתנה בסיבובים קודמים, ורק אחריהם כאלה שכבר היו
+    var fresh = shuffle(all.filter(function (h) { return seen.indexOf(h) === -1; }));
+    var pool = fresh.concat(shuffle(all.filter(function (h) { return seen.indexOf(h) !== -1; })));
+    var out = {}, given = [];
+    imps.forEach(function (p, k) { out[p] = pool[k % pool.length] || ''; given.push(out[p]); });
+    var log = seen.concat(given.filter(function (h) { return seen.indexOf(h) === -1; }));
+    if (log.length >= all.length) delete S.hintLog[key]; else S.hintLog[key] = log;
     return out;
   }
 
