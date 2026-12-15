@@ -161,6 +161,15 @@
     return pick;
   }
 
+  // לכל מתחזה רמז אחר (מוגרל בכל סיבוב מתוך הרמזים של המילה), כדי שמתחזים לא יזהו זה את זה
+  function imposterHints(cat, word, imps) {
+    var all = (cat.hintsAll && cat.hintsAll[word]) || [cat.hints[word] || ''];
+    var pool = shuffle(all.slice());
+    var out = {};
+    imps.forEach(function (p, k) { out[p] = pool[k % pool.length] || ''; });
+    return out;
+  }
+
   function startRound() {
     var ns = names();
     var lower = ns.map(function (n) { return n.toLowerCase(); });
@@ -174,7 +183,7 @@
     var idx = shuffle(ns.map(function (_, i) { return i; }));
     var imps = idx.slice(0, S.imposters);
     S.round = {
-      word: pick.word, hint: pick.cat.hints[pick.word] || '',
+      word: pick.word, hint: pick.cat.hints[pick.word] || '', hints: imposterHints(pick.cat, pick.word, imps),
       cat: { id: pick.cat.id, name: pick.cat.name },
       imps: imps,
       turn: 0, shown: false,
@@ -306,11 +315,11 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.7';
+  var VERSION = '1.8';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'המשחק עבר לכתובת חדשה: hamitchaze-games.github.io/imposter',
-    'כפתור השיתוף לחברים שולח עכשיו את הקישור החדש.'
+    'כשיש כמה מתחזים, כל אחד מקבל עכשיו רמז אחר, כך שהמתחזים לא יכולים לזהות זה את זה.',
+    'לכל מילה יש כמה רמזים, והרמז מתחלף בין סיבוב לסיבוב.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
@@ -366,7 +375,7 @@
       setting('mask', 'מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
       setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
       (S.timerOn ? setting('', 'זמן דיון', 'דקות לסיבוב', stepper('time', S.timerMin + ' דק׳', S.timerMin <= 1, S.timerMin >= 10)) : '') +
-      setting('bulb', 'רמז למתחזה', 'המתחזה מקבל מילה אחת שקשורה למילה הסודית', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
+      setting('bulb', 'רמז למתחזה', 'כל מתחזה מקבל מילה אחת שקשורה למילה הסודית', '<button class="switch' + (S.hint ? ' on' : '') + '" data-a="hint" role="switch" aria-checked="' + S.hint + '" aria-label="רמז למתחזה"></button>') +
       setting('sound', 'צלילים', 'אפקטים קוליים במשחק', '<button class="switch' + (S.sound ? ' on' : '') + '" data-a="sound" role="switch" aria-checked="' + S.sound + '" aria-label="צלילים"></button>') +
       '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
@@ -416,7 +425,7 @@
     if (isImp(i)) {
       var mates = r.imps.length > 1 ? '<p class="sub">יש עוד ' + (r.imps.length - 1 === 1 ? 'מתחזה אחד' : (r.imps.length - 1) + ' מתחזים') + ' במשחק</p>' : '';
       card = '<div class="secret imp" data-role="imp" data-tab="תיק אישי">' + xl('mask') + '<p class="sub">התפקיד שלך בסיבוב הזה</p><div class="stamp">מתחזה!</div>' +
-        (S.hint && r.hint ? '<div class="hintbox">' + icon('bulb') + '<span>הרמז שלך</span><b id="hint-word">' + esc(r.hint) + '</b></div>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
+        (S.hint && (r.hints ? r.hints[i] : r.hint) ? '<div class="hintbox">' + icon('bulb') + '<span>הרמז שלך</span><b id="hint-word">' + esc(r.hints ? r.hints[i] : r.hint) + '</b></div>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
         mates + '</div>';
     } else {
       card = '<div class="secret word" data-role="civ" data-tab="תיק אישי"><span class="tag">' + icon(r.cat.id) + esc(r.cat.name) + '</span>' +
