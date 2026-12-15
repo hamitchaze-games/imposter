@@ -161,6 +161,15 @@
     return pick;
   }
 
+  // לכל מתחזה רמז אחר (כשיש מספיק רמזים למילה), כדי שמתחזים לא יזהו זה את זה לפי הרמז
+  function imposterHints(cat, word, imps) {
+    var all = (cat.hintsAll && cat.hintsAll[word]) || [cat.hints[word] || ''];
+    var pool = shuffle(all.slice());
+    var out = {};
+    imps.forEach(function (p, k) { out[p] = pool[k % pool.length] || ''; });
+    return out;
+  }
+
   function startRound() {
     var ns = names();
     var lower = ns.map(function (n) { return n.toLowerCase(); });
@@ -174,7 +183,7 @@
     var idx = shuffle(ns.map(function (_, i) { return i; }));
     var imps = idx.slice(0, S.imposters);
     S.round = {
-      word: pick.word, hint: pick.cat.hints[pick.word] || '',
+      word: pick.word, hint: pick.cat.hints[pick.word] || '', hints: imposterHints(pick.cat, pick.word, imps),
       cat: { id: pick.cat.id, name: pick.cat.name },
       imps: imps,
       turn: 0, shown: false,
@@ -416,7 +425,7 @@
     if (isImp(i)) {
       var mates = r.imps.length > 1 ? '<p class="sub">יש עוד ' + (r.imps.length - 1 === 1 ? 'מתחזה אחד' : (r.imps.length - 1) + ' מתחזים') + ' במשחק</p>' : '';
       card = '<div class="secret imp" data-role="imp" data-tab="תיק אישי">' + xl('mask') + '<p class="sub">התפקיד שלך בסיבוב הזה</p><div class="stamp">מתחזה!</div>' +
-        (S.hint && r.hint ? '<div class="hintbox">' + icon('bulb') + '<span>הרמז שלך</span><b id="hint-word">' + esc(r.hint) + '</b></div>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
+        (S.hint && (r.hints ? r.hints[i] : r.hint) ? '<div class="hintbox">' + icon('bulb') + '<span>הרמז שלך</span><b id="hint-word">' + esc(r.hints ? r.hints[i] : r.hint) + '</b></div>' : '<p class="sub">אין רמז. הקשיבו טוב לאחרים.</p>') +
         mates + '</div>';
     } else {
       card = '<div class="secret word" data-role="civ" data-tab="תיק אישי"><span class="tag">' + icon(r.cat.id) + esc(r.cat.name) + '</span>' +

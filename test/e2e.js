@@ -289,6 +289,20 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
     return !h || h.includes('|') || h === w || w.includes(h) || h.includes(w) || c.words.includes(h) || h === c.name;
   })));
   assert.deepEqual(badHints, [], 'every word has a hint that does not give the word or category away');
+  const fewHints = await page.evaluate(() => window.CATEGORIES.flatMap(c => c.words.filter(w => new Set(c.hintsAll[w]).size < 4)));
+  assert.deepEqual(fewHints, [], 'every word has at least 4 different hints');
+  const badAll = await page.evaluate(() => window.CATEGORIES.flatMap(c => c.words.filter(w => c.hintsAll[w].some(h => h === w || w.includes(h) || h.includes(w) || c.words.includes(h) || h === c.name))));
+  assert.deepEqual(badAll, [], 'no extra hint gives the word or category away');
+  // כמה מתחזים: כל אחד מקבל רמז אחר
+  await setup(P7, 3);
+  await goto('cats');
+  await click('start');
+  seen = await reveal(P7);
+  const impHints = await page.evaluate(() => window.__game.round.hints);
+  const given = Object.values(impHints);
+  assert.equal(given.length, 3, 'three imposters got hints');
+  assert.equal(new Set(given).size, 3, 'each imposter gets a different hint');
+  seen.filter(s => s.role === 'imp').forEach(s => assert.ok(given.some(h => s.text.includes(h)), 'imposter card shows a hint'));
 
   // 9. התקנה כאפליקציה: מניפסט תקין, אייקונים קיימים, והמשחק עובד בלי רשת
   const fs = require('fs'), http = require('http'), root = path.resolve(__dirname, '..');
