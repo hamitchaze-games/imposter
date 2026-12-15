@@ -27,6 +27,7 @@
     scores: {},
     used: [],
     round: null,
+    resume: null,
     error: ''
   };
 
@@ -49,25 +50,26 @@
       }
       if (d.scores && typeof d.scores === 'object') S.scores = d.scores;
       if (Array.isArray(d.used)) S.used = d.used;
-      // חזרה לאפליקציה מתחילה במסך הבית. רק טעינה מחדש שאנחנו עצמנו ביקשנו (עדכון גרסה) משמרת את הסיבוב
+      // סיבוב שלא הסתיים: אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים אותו ישר,
+      // ובחזרה רגילה לאפליקציה שואלים אם להמשיך או להתחיל מחדש במסך הבית
       var keep = false;
       try { keep = sessionStorage.getItem(KEEP_KEY) === '1'; sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
       var r = d.round;
-      if (keep && r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
+      if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
           Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.outcome)) {
         r.shown = false; r.peek = false; r.paused = true;
-        S.round = r; S.screen = d.screen;
+        if (keep) { S.round = r; S.screen = d.screen; } else { S.resume = { screen: d.screen, round: r }; }
       }
       S.imposters = clampImposters(d.imposters | 0 || 1);
     } catch (e) { /* נתונים פגומים — מתחילים מחדש */ }
   }
-  function save(keepRound) {
+  function save() {
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify({
         players: S.players, imposters: S.imposters, hint: S.hint, sound: S.sound, timerOn: S.timerOn, timerMin: S.timerMin,
         cats: S.cats, seenCats: S.seenCats, scores: S.scores, used: S.used,
-        screen: keepRound && IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null,
-        round: keepRound && IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null
+        screen: S.resume ? S.resume.screen : (IN_ROUND.indexOf(S.screen) !== -1 ? S.screen : null),
+        round: S.resume ? S.resume.round : (IN_ROUND.indexOf(S.screen) !== -1 ? S.round : null)
       }));
     } catch (e) { /* אחסון לא זמין */ }
   }
@@ -319,13 +321,21 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.9';
+  var VERSION = '1.10';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'כשחוזרים לאפליקציה אחרי שיצאתם ממנה, המשחק נפתח במסך הבית.',
-    'סיבוב שלא הסתיים לא נשמר, אבל ההגדרות והניקוד נשארים.'
+    'אם יצאתם באמצע סיבוב, כשחוזרים המשחק שואל אם להמשיך את הסיבוב או לחזור למסך הבית ולהתחיל מחדש.',
+    'ההגדרות והניקוד נשמרים בשני המקרים.'
   ];
   var VER_KEY = 'hamitchaze.ver';
+
+  function resumeSheet() {
+    return '<div class="sheet" role="dialog" aria-modal="true" aria-label="סיבוב שלא הסתיים">' +
+      '<h2>יש סיבוב שלא הסתיים</h2><p class="sub">להמשיך מאיפה שעצרתם, או להתחיל הכול מחדש במסך הבית?</p>' +
+      '<button class="btn" data-a="resume">המשך את הסיבוב</button>' +
+      '<button class="btn secondary" data-a="discard">מסך הבית, הכול חדש</button></div>';
+  }
+  function askResume() { modal.innerHTML = resumeSheet(); modal.hidden = false; }
 
   function newsSheet() {
     return '<div class="sheet" role="dialog" aria-modal="true" aria-label="מה חדש">' +
@@ -339,7 +349,7 @@
     try { last = localStorage.getItem(VER_KEY); } catch (e) { return; }
     if (last === VERSION) return;
     if (last || returning) {
-      if (S.screen !== 'home') return; // נציג בפעם הבאה שפותחים במסך הבית
+      if (S.screen !== 'home' || S.resume) return; // נציג בפעם הבאה שפותחים במסך הבית
       modal.innerHTML = newsSheet(); modal.hidden = false;
     }
     try { localStorage.setItem(VER_KEY, VERSION); } catch (e) {}
@@ -602,6 +612,15 @@
       modal.innerHTML = installSheet(); modal.hidden = false;
     },
     close: function () { modal.hidden = true; modal.innerHTML = ''; },
+    resume: function () {
+      var rs = S.resume; S.resume = null;
+      modal.hidden = true; modal.innerHTML = '';
+      if (!rs) return;
+      S.round = rs.round; S.screen = rs.screen;
+      render();
+      if (S.screen === 'discuss') runTimer();
+    },
+    discard: function () { S.resume = null; save(); modal.hidden = true; modal.innerHTML = ''; },
     add: function () {
       if (S.players.length < MAX_PLAYERS) S.players.push('');
       render();
@@ -680,7 +699,7 @@
 
   var QUIET = ['show', 'next', 'begin', 'revealyes', 'win']; // לפעולות האלה יש צליל משלהן
   document.addEventListener('click', function (e) {
-    if (e.target === modal) return A.close();
+    if (e.target === modal) return S.resume ? null : A.close();
     var el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
     var fn = A[el.dataset.a];
@@ -697,7 +716,7 @@
     var nxt = inputs[+e.target.dataset.i + 1];
     if (nxt) nxt.focus(); else e.target.blur();
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden) A.close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden && !S.resume) A.close(); });
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     try {
@@ -720,7 +739,7 @@
     bar.id = 'update';
     bar.setAttribute('role', 'status');
     bar.innerHTML = '<span>יש גרסה חדשה של המשחק</span><button type="button">עדכון</button>';
-    bar.querySelector('button').addEventListener('click', function () { save(true); try { sessionStorage.setItem(KEEP_KEY, '1'); } catch (e) {} location.reload(); });
+    bar.querySelector('button').addEventListener('click', function () { save(); try { sessionStorage.setItem(KEEP_KEY, '1'); } catch (e) {} location.reload(); });
     document.body.appendChild(bar);
   }
 
@@ -728,7 +747,7 @@
   try { returning = !!localStorage.getItem('hamitchaze.v1'); } catch (e) {}
   load();
   render();
-  whatsNew(returning);
+  if (S.resume) askResume(); else whatsNew(returning);
   if (S.screen === 'discuss') runTimer();
   window.__game = S; // לבדיקות
 })();
