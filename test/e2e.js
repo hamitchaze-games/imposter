@@ -73,8 +73,9 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal(seen.filter(s => s.role === 'imp').length, 1, 'exactly one imposter');
   assert.deepEqual([...new Set(seen.filter(s => s.role === 'civ').map(s => s.word))], [g.round.word], 'all others see the same word');
   const impCard = seen.find(s => s.role === 'imp').text;
-  assert.ok(g.round.hint && impCard.includes(g.round.hint), 'imposter gets a hint word');
-  assert.equal(g.round.hint, await page.evaluate(w => window.CATEGORIES.flatMap(c => Object.entries(c.hints)).find(e => e[0] === w)[1], g.round.word), 'hint belongs to the secret word');
+  const myHint = Object.values(g.round.hints)[0];
+  assert.ok(myHint && impCard.includes(myHint), 'imposter gets a hint word');
+  assert.ok(await page.evaluate(([w, h]) => window.CATEGORIES.some(c => c.hintsAll[w] && c.hintsAll[w].includes(h)), [g.round.word, myHint]), 'hint belongs to the secret word');
   assert.ok(!impCard.includes('קטגוריה') && !impCard.includes(g.round.cat.name), 'hint does not name the category');
   assert.ok(!impCard.includes(g.round.word), 'imposter never sees the word');
 
