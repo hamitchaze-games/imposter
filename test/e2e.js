@@ -282,6 +282,8 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.ok(await page.isHidden('#modal'));
   const data = await page.evaluate(() => window.CATEGORIES.map(c => ({ id: c.id, n: c.words.length, dup: c.words.length - new Set(c.words).size })));
   data.forEach(c => { assert.ok(c.n >= 50, c.id + ' has >=50 words'); assert.equal(c.dup, 0, c.id + ' has duplicates'); });
+  const longWords = await page.evaluate(() => window.CATEGORIES.flatMap(c => c.words.filter(w => w.trim().split(/\s+/).length > 2)));
+  assert.deepEqual(longWords, [], 'every game word is at most two words');
   const cross = await page.evaluate(() => { const all = window.CATEGORIES.flatMap(c => c.words); return all.filter((w, i) => all.indexOf(w) !== i); });
   assert.deepEqual(cross, [], 'no word appears in two categories');
   const badHints = await page.evaluate(() => window.CATEGORIES.flatMap(c => c.words.filter(w => {
