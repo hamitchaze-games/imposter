@@ -301,7 +301,7 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.8';
+  var VERSION = '1.11';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
     'כל המילים במשחק קצרות עכשיו: מילה או שתיים, בלי משפטים, כדי שאפשר יהיה לענות עליהן.',
