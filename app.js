@@ -418,7 +418,7 @@
     }).join('');
     return '<section class="screen">' +
       '<div class="topbar"><button class="icon-btn" data-a="go" data-v="setup" aria-label="חזרה">' + icon('back') + '</button><h2>קטגוריות</h2>' +
-      '<button class="icon-btn" data-a="allcats">' + (all ? 'נקה הכול' : 'בחר הכול') + '</button></div>' +
+      '<button class="icon-btn" data-a="allcats">' + (all ? 'נקו הכול' : 'בחרו הכול') + '</button></div>' +
       '<div class="cats">' + tiles + '</div>' +
       '<p class="err">' + esc(S.error) + '</p>' +
       '<div class="grow"></div>' +
@@ -626,7 +626,7 @@
     allcats: function () {
       var fam = familyCats();
       var all = fam.every(function (id) { return S.cats.indexOf(id) !== -1; });
-      var adultOn = S.cats.filter(function (id) { return fam.indexOf(id) === -1; }); // "בחר הכול" לא נוגע בקטגוריית המבוגרים
+      var adultOn = S.cats.filter(function (id) { return fam.indexOf(id) === -1; }); // "בחרו הכול" לא נוגע בקטגוריית המבוגרים
       S.cats = all ? adultOn : fam.concat(adultOn);
       save(); render();
     },

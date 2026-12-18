@@ -458,9 +458,16 @@ const SHOTS = process.env.SHOTS;
   await addPlayers(['ט1', 'ט2', 'ט3']);
   await click('pset', '30');
   await click('pcats');
+  const allBtn = await page.textContent('[data-a="pallcats"]');
+  assert.ok(allBtn === 'נקו הכול' || allBtn === 'בחרו הכול', 'select-all button is gender-neutral');
   await click('pbegin');
   await click('pstart');
   await wait(2000);
+  for (const w of [360, 390]) {
+    await page.setViewportSize({ width: w, height: 740 });
+    const lines = await page.evaluate(() => [...document.querySelectorAll('.pbtns .btn')].map(b => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }));
+    assert.deepEqual(lines, [1, 1], 'word buttons fit on one line at ' + w + 'px');
+  }
   await click('pwho');
   const leftOpen = (await st()).G.turn.left;
   await wait(40000);

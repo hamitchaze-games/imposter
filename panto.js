@@ -477,7 +477,7 @@
           icon(c.id) + (c.adult ? '<i class="plus18">18+</i>' : '') + '<span>' + esc(c.name) + '</span><small>' + c.words.length + ' מילים</small></button>';
       }).join('');
       return '<section class="screen">' +
-        topbar('psetup', 'קטגוריות', '<button class="icon-btn" data-a="pallcats">' + (all ? 'נקה הכול' : 'בחר הכול') + '</button>') +
+        topbar('psetup', 'קטגוריות', '<button class="icon-btn" data-a="pallcats">' + (all ? 'נקו הכול' : 'בחרו הכול') + '</button>') +
         '<div class="cats">' + tiles + '</div>' +
         '<div class="grow"></div>' +
         '<button class="btn sticky" data-a="pbegin"' + (P.cats.length ? '' : ' disabled') + '>' + icon('play') + 'התחילו</button>' +
@@ -562,7 +562,7 @@
         wordCard(t) +
         '<div class="grow"></div>' +
         '<div class="pbtns even"><button class="btn good big" data-a="pwho"' + (t.paused ? ' disabled' : '') + '>מי ניחש?</button>' +
-        '<button class="btn secondary big" data-a="pnone"' + (t.paused ? ' disabled' : '') + '>אף אחד לא ניחש</button></div></section>';
+        '<button class="btn secondary big" data-a="pnone"' + (t.paused ? ' disabled' : '') + '>לא ניחשו</button></div></section>';
     };
 
     function gainText(res) {

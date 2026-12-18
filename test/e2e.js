@@ -220,7 +220,9 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.ok(g.error.includes('אותו שם'));
   await page.fill('input[data-i="2"]', 'גל');
   await goto('cats');
+  assert.equal(await page.textContent('[data-a="allcats"]'), 'נקו הכול', 'select-all button is gender-neutral');
   await click('allcats');
+  assert.equal(await page.textContent('[data-a="allcats"]'), 'בחרו הכול');
   assert.ok(await page.isDisabled('[data-a="start"]'), 'no categories = cannot start');
   await click('allcats');
   assert.ok(!(await game()).cats.includes('adult'), 'select-all leaves the adult category off');
