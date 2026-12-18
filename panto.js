@@ -311,6 +311,7 @@
       var now = Date.now(), dt = Math.max(0, now - lastT);
       lastT = now;
       if (t.paused) return;
+      if (S.screen === 'p-word' && !modal.hidden) return; // חלון "מי ניחש?" פתוח: הזמן עוצר עד שבוחרים או מבטלים
       t.left = Math.max(0, t.left - dt);
       var sec = Math.ceil(t.left / 1000);
       if (sec !== lastSec) {
