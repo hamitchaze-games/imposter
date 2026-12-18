@@ -396,6 +396,9 @@
 
     window.addEventListener('pagehide', function () { if (G && !G.over) saveGame(); });
     document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden' && G && G.turn && S.screen === 'p-count') {
+        G.turn.cur = null; pgo('p-next'); return; // יצאו באמצע הספירה לאחור: התור יתחיל כשיחזרו
+      }
       if (document.visibilityState !== 'hidden' || !timed() || G.turn.paused) return;
       G.turn.paused = true; saveGame(); api.render(); // יצאו מהאפליקציה באמצע תור: עוצרים את השעון
     });
