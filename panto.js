@@ -343,6 +343,7 @@
     function pgo(screen) {
       if (cd && screen !== 'p-count') { clearInterval(cd); cd = null; }
       if (G) { G.screen = screen; saveGame(); }
+      if (screen === 'p-next') tapAt = Date.now(); // לחיצה כפולה על "המשך" לא תתחיל מיד את התור הבא
       api.go(screen);
       var live = screen === 'p-count' || screen === 'p-play' || screen === 'p-word';
       wake(live);
