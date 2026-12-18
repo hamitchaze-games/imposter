@@ -27,8 +27,13 @@
     used: [],
     round: null,
     resume: null,
+    askNames: false, // "לשחק עם אותם שחקנים?" אחרי פתיחה חדשה של האפליקציה
     error: ''
   };
+
+  // פתיחה חדשה של האפליקציה (לא רענון): במסך השחקנים שואלים אם לשחק שוב עם אותם שחקנים
+  var NEW_LAUNCH = true;
+  try { NEW_LAUNCH = !sessionStorage.getItem('hamitchaze.session'); sessionStorage.setItem('hamitchaze.session', '1'); } catch (e) {}
 
   // אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים מאותו מקום בלי לשאול
   var KEEP = false;
@@ -191,6 +196,7 @@
     if (!S.cats.length) { S.error = 'בחרו לפחות קטגוריה אחת'; return render(); }
     S.error = '';
     S.players = ns;
+    S.askNames = false;
     S.imposters = clampImposters(S.imposters);
     var pick = pickWord();
     var idx = shuffle(ns.map(function (_, i) { return i; }));
@@ -311,11 +317,11 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.12';
+  var VERSION = '1.13';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'משחק חדש: ' + window.PANTO_NAME + '! בקבוצות או כולם נגד כולם, עם טיימר וניקוד.',
-    'במשחק החדש יש שתי קטגוריות משלו: "פעולות" ו"סרטים וסדרות".'
+    'כשפותחים את האפליקציה מחדש, היא שואלת אם לשחק עם אותם שחקנים או עם שחקנים חדשים. ואפשר גם לנקות את כל השמות בלחיצה.',
+    'בפנטו יש עכשיו רשימת מילים משלו, שכולן נוחות להצגה: חיות, מקצועות, ספורט, חפצים, אוכל, דמויות, רגשות ועוד.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
@@ -376,8 +382,20 @@
       '</div><p class="ver">' + (canInstall() ? '<button class="link" data-a="install">התקנה למסך הבית</button> · ' : '') + 'גרסה ' + VERSION + '</p></section>';
   };
 
+  // שחקנים מהפעם הקודמת: אותם שחקנים, או רשימה חדשה
+  function sameNamesCard(list, yes, no) {
+    return '<div class="panel same-names"><h3>לשחק עם אותם שחקנים?</h3>' +
+      '<div class="chips">' + list.map(function (p) { return '<span class="chip">' + esc(p) + '</span>'; }).join('') + '</div>' +
+      '<div class="btn-row"><button class="btn" data-a="' + yes + '">אותם שחקנים</button><button class="btn secondary" data-a="' + no + '">שחקנים חדשים</button></div></div>';
+  }
+
   V.setup = function () {
     var n = S.players.length;
+    if (S.askNames) {
+      return '<section class="screen">' +
+        '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים</h2></div>' +
+        sameNamesCard(S.players.filter(function (p) { return p.trim(); }), 'samenames', 'newnames') + '</section>';
+    }
     var rows = S.players.map(function (p, i) {
       return '<div class="player-row"><span class="num">' + (i + 1) + '</span>' +
         '<input type="text" maxlength="16" data-i="' + i + '" value="' + esc(p) + '" placeholder="שחקן ' + (i + 1) + '" autocomplete="off" enterkeyhint="next">' +
@@ -386,7 +404,8 @@
     return '<section class="screen">' +
       '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים <span class="count">' + n + '</span></h2></div>' +
       '<div class="panel">' + rows +
-      '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button></div>' +
+      '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button>' +
+      (S.players.some(function (p) { return p.trim(); }) ? '<button class="link clear-names" data-a="askclear">ניקוי כל השמות</button>' : '') + '</div>' +
       '<div class="panel">' +
       setting('mask', 'מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
       setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
@@ -490,6 +509,14 @@
       '<button class="btn secondary" data-a="go" data-v="setup">שינוי שחקנים והגדרות</button></section>';
   };
 
+  function askClear(action) {
+    modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="ניקוי שמות"><h2>למחוק את כל השמות?</h2>' +
+      '<p class="sub">ההגדרות והקטגוריות נשארות.</p>' +
+      '<button class="btn danger" data-a="' + action + '">כן, למחוק</button>' +
+      '<button class="btn secondary" data-a="close">ביטול</button></div>';
+    modal.hidden = false;
+  }
+
   function xl(name) { return icon(name).replace('class="ic ', 'class="ic ic-xl '); }
 
   function rulesSheet() {
@@ -592,7 +619,7 @@
       var rs = S.resume; S.resume = null;
       modal.hidden = true; modal.innerHTML = '';
       if (!rs) return;
-      S.round = rs.round; S.screen = rs.screen;
+      S.round = rs.round; S.screen = rs.screen; S.askNames = false;
       render();
       if (S.screen === 'discuss') runTimer();
     },
@@ -614,6 +641,14 @@
       if (el.dataset.k === 'imp') S.imposters = clampImposters(S.imposters + +v);
       else S.timerMin = Math.min(10, Math.max(1, S.timerMin + +v));
       save(); render();
+    },
+    samenames: function () { S.askNames = false; render(); },
+    newnames: function () { S.askNames = false; S.players = ['', '', '', '']; S.imposters = clampImposters(S.imposters); save(); render(); },
+    askclear: function () { askClear('clearnames'); },
+    clearnames: function () {
+      A.close();
+      S.players = ['', '', '', '']; S.error = '';
+      S.imposters = clampImposters(S.imposters); save(); render();
     },
     hint: function () { S.hint = !S.hint; save(); render(); },
     sound: function () { S.sound = !S.sound; save(); render(); },
@@ -714,10 +749,12 @@
   }
 
   load();
+  S.askNames = NEW_LAUNCH && !KEEP && S.players.some(function (p) { return p.trim(); });
   // המשחק השני (פנטומימה) מתחבר למסכים ולפעולות של האפליקציה
   var Panto = window.PantoSetup ? window.PantoSetup({
     S: S, V: V, A: A, Snd: Snd, app: app, modal: modal, go: go, render: render, esc: esc,
-    vibrate: vibrate, xl: xl, setting: setting, confetti: confetti
+    vibrate: vibrate, xl: xl, setting: setting, confetti: confetti,
+    askClear: askClear, sameNamesCard: sameNamesCard, newLaunch: NEW_LAUNCH && !KEEP
   }) : null;
   if (Panto) QUIET = QUIET.concat(Panto.quiet);
 

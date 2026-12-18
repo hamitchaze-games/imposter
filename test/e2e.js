@@ -173,6 +173,37 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await goto('setup');
   await goto('home');
 
+  // פתיחה חדשה של האפליקציה (לשונית חדשה): שואלים אם לשחק עם אותם שחקנים; ניקוי ידני
+  await setup(P, 1);
+  const tab = await ctx.newPage();
+  await tab.goto(URL);
+  await tab.click('[data-a="go"][data-v="home"]');
+  await tab.click('[data-a="go"][data-v="setup"]');
+  assert.ok(await tab.isVisible('[data-a="samenames"]'), 'reopening asks about the same players');
+  assert.equal(await tab.locator('input[data-i]').count(), 0, 'name list waits for the answer');
+  await tab.click('[data-a="newnames"]');
+  assert.deepEqual(await tab.evaluate(() => window.__game.players), ['', '', '', ''], 'new players = empty list');
+  await tab.close();
+  await setup(P, 1);
+  const tab2 = await ctx.newPage();
+  await tab2.goto(URL);
+  await tab2.click('[data-a="go"][data-v="home"]');
+  await tab2.click('[data-a="go"][data-v="setup"]');
+  await tab2.click('[data-a="samenames"]');
+  assert.equal(await tab2.inputValue('input[data-i="3"]'), P[3], 'same players kept');
+  await tab2.close();
+  await page.reload();
+  await goto('home');
+  await goto('setup');
+  assert.equal(await page.locator('[data-a="samenames"]').count(), 0, 'a reload does not ask');
+  await click('askclear');
+  await click('close');
+  assert.deepEqual((await game()).players, P, 'cancel keeps the names');
+  await click('askclear');
+  await click('clearnames');
+  assert.deepEqual((await game()).players, ['', '', '', ''], 'clear removes all names');
+  assert.equal(await page.locator('[data-a="askclear"]').count(), 0, 'no clear button without names');
+
   // 5. 7 שחקנים, 3 מתחזים, בלי רמז, עם הגבלת זמן
   const P7 = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז'];
   await setup(P7, 3);
