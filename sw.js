@@ -1,8 +1,8 @@
 // Service Worker: שומר את קבצי המשחק במכשיר כדי שיעבוד גם בלי אינטרנט.
 // כשמשנים קובץ במשחק — מעלים את מספר הגרסה כדי שהמכשירים יתעדכנו.
-const CACHE = 'hamitchaze-v16';
+const CACHE = 'hamitchaze-v17';
 const ASSETS = [
-  './', 'index.html', 'style.css', 'app.js', 'words.js', 'icons.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'app.js', 'words.js', 'icons.js', 'panto-words.js', 'panto.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png',
   'fonts/karantina-hebrew-400-normal.woff2', 'fonts/karantina-hebrew-700-normal.woff2',
   'fonts/karantina-latin-400-normal.woff2', 'fonts/karantina-latin-700-normal.woff2',

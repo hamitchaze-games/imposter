@@ -362,3 +362,131 @@ a.btn { text-decoration: none; }
   body[data-screen="home"] .btn { min-height: 50px; padding-block: 10px; }
   body[data-screen="home"] .stack { gap: 12px; }
 }
+
+/* ================= בחירת משחק ================= */
+.hub .logo-svg { width: 150px; height: 150px; }
+.hub .hero::before { inset: -46px; }
+.hub h1 { font-size: 4.6rem; }
+.hub .pick { font-size: 2.1rem; }
+.game-card {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 88px; padding: 12px 16px; cursor: pointer; text-align: start;
+  background: var(--card); color: var(--ink); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 4px 5px 0 var(--shade);
+  font: inherit; transition: transform .07s, box-shadow .07s;
+}
+.game-card:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--shade); }
+.game-card .ic { width: 58px; height: 58px; }
+.game-card span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.game-card b { font-family: var(--display); font-weight: 700; font-size: 2.1rem; line-height: 1; }
+.game-card small { color: #625a4b; font-size: .88rem; line-height: 1.35; }
+.home-top { width: 100%; display: flex; }
+.home-top .icon-btn { gap: 6px; }
+@media (max-height: 700px) {
+  .hub .logo-svg { width: 104px; height: 104px; }
+  .hub .hero::before { inset: -34px; }
+  .hub h1 { font-size: 3.6rem; }
+  .game-card { min-height: 74px; }
+  .game-card .ic { width: 46px; height: 46px; }
+}
+
+/* ================= פנטומימה ================= */
+.seg { display: flex; gap: 6px; padding: 4px; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); width: 100%; }
+.seg button { flex: 1; min-width: 0; min-height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 700 1rem var(--body); cursor: pointer; padding: 4px 2px; }
+.seg button.on { background: var(--ink); color: #fff3d6; }
+.panel .seg { border-width: 1.5px; background: var(--paper); }
+.field { padding: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+.field + .field, .field + .setting, .setting + .field { border-top: 1.5px dashed #c9bfa8; }
+.field .label { font-weight: 900; }
+.hint { color: var(--soft); font-size: .85rem; }
+.len-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.len-row .hint { min-width: 0; }
+.len-row .stepper span { min-width: 84px; font-size: 1.45rem; }
+.panel h3 .count { font-family: var(--body); font-size: .8rem; vertical-align: .15em; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 0; padding-inline: 12px 2px; border: 1.5px solid var(--ink); border-radius: 99px; background: var(--paper); font-weight: 700; max-width: 100%; word-break: break-word; }
+.chip button { width: 36px; height: 36px; border: 0; background: transparent; color: var(--soft); font-size: 1.35rem; line-height: 1; cursor: pointer; flex-shrink: 0; }
+.add-row { display: flex; align-items: center; gap: 10px; }
+.add-row .btn { flex-shrink: 0; }
+
+.teams-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0 10px; border-top: 1.5px dashed #c9bfa8; }
+.teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.team { border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; background: var(--card); min-width: 0; }
+.team .tname { display: block; width: 100%; background: var(--team); border: 0; border-bottom: 2px solid var(--ink); padding: 8px 10px; font: 900 1rem var(--body); color: var(--ink); }
+.team .tname:focus { border-bottom: 2px solid var(--ink); outline: 2px solid var(--ink); outline-offset: -4px; }
+.members { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; }
+.member { min-height: 44px; padding: 4px 12px; border: 1.5px solid var(--ink); border-radius: 10px; background: var(--paper); color: var(--ink); font: 700 .95rem var(--body); cursor: pointer; max-width: 100%; word-break: break-word; }
+.team-tag { display: inline-block; padding: 4px 14px; border: 2px solid var(--ink); border-radius: 99px; background: var(--team); color: var(--ink); font-weight: 900; }
+.tdot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--ink); background: var(--team); flex-shrink: 0; }
+
+.board { display: flex; flex-direction: column; text-align: start; }
+.brow { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.brow + .brow { border-top: 1.5px dashed #c9bfa8; }
+.brow .place { width: 22px; font-family: var(--display); font-weight: 700; font-size: 1.4rem; color: var(--soft); text-align: center; }
+.brow .bname { flex: 1; min-width: 0; font-weight: 700; word-break: break-word; }
+.brow b { white-space: nowrap; }
+.topbar .fileno { font-size: 1.05rem; letter-spacing: .04em; color: var(--fg-soft); text-align: end; max-width: 45%; }
+
+.btn.big { min-height: 84px; font-size: 1.45rem; }
+.timer.count { font-size: 11rem; color: var(--accent); }
+.play-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; }
+.ppts { font-weight: 700; color: var(--fg-soft); }
+.ppts b { color: var(--fg); font-size: 1.3rem; }
+.tbar { width: 100%; height: 12px; border: 2px solid var(--fg); border-radius: 99px; overflow: hidden; }
+.tbar i { display: block; height: 100%; background: var(--accent); transition: width .1s linear; margin-inline-start: auto; }
+.tbar i.low { background: var(--red); }
+.ptime { font-family: var(--display); font-weight: 700; font-size: 5.4rem; line-height: .85; font-variant-numeric: tabular-nums; }
+.ptime.low { color: #ff7a63; animation: pulse 1s infinite; }
+.wordcard { margin-top: 30px; min-height: min(250px, 32dvh); -webkit-touch-callout: none; }
+.pword { font-family: var(--display); font-weight: 700; font-size: 4.6rem; line-height: .95; word-break: break-word; -webkit-touch-callout: none; }
+.pbtns { display: flex; gap: 12px; width: 100%; }
+.pbtns .btn { flex: 1; min-width: 0; padding-inline: 8px; }
+.pbtns .btn.good { flex: 1.6; }
+
+.prows { display: flex; flex-direction: column; gap: 8px; }
+.prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; padding: 8px 14px; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); color: var(--ink); font: 700 1.05rem var(--body); cursor: pointer; text-align: start; }
+.prow .pw { min-width: 0; word-break: break-word; }
+.prow .pm { flex-shrink: 0; font-weight: 900; font-size: .95rem; }
+.prow.ok { background: #cfeae2; }
+.prow.ok .pm { color: #17463d; }
+.prow.skip .pm, .prow.none .pm { color: var(--red); }
+.prow.skip { border-style: dashed; }
+.prow.time { background: #f3d9cf; }
+.panel.total { display: flex; align-items: center; justify-content: space-between; font-size: 1.1rem; }
+.panel.total b { font-family: var(--display); font-size: 2rem; line-height: 1; }
+
+.gain { font-weight: 900; color: var(--ink); }
+.result-banner.win { background: #fff3d6; }
+.log summary { cursor: pointer; font-weight: 900; min-height: 30px; }
+.log-turn { padding: 8px 0; }
+.log-turn + .log-turn { border-top: 1.5px dashed #c9bfa8; }
+.log-head { font-weight: 700; color: var(--soft); font-size: .9rem; }
+.log ul { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.log li span { font-weight: 900; }
+.log li.ok span { color: var(--teal); }
+.log li.skip span, .log li.none span, .log li.time span { color: var(--red); }
+
+/* צבעים לשלבי הפנטומימה: לילה כשרק המציג רואה, מנטה לתורות, אלמוג לסיום */
+body[data-screen="p-count"], body[data-screen="p-play"], body[data-screen="p-word"] {
+  --bg: #1b2748; --fg: #fff3d6; --fg-soft: #b7c0dc; --pop: var(--red); --shade: #0a1124;
+  --accent: #f6b42c; --dot: rgba(255, 255, 255, .07); --btn-bg: #f6b42c; --btn-fg: var(--ink);
+}
+body[data-screen="p-next"], body[data-screen="p-review"], body[data-screen="p-result"] {
+  --bg: #57c4ad; --fg: var(--ink); --fg-soft: #17463d; --pop: #fff3d6; --err: #8f1c0d; --dot: rgba(0, 60, 50, .14);
+}
+body[data-screen="p-end"] {
+  --bg: #ee6248; --fg: var(--ink); --fg-soft: #57170c; --pop: #fff3d6; --dot: rgba(90, 10, 0, .15);
+}
+body[data-screen="p-play"] .btn.secondary, body[data-screen="p-word"] .btn.secondary { box-shadow: 4px 5px 0 #0a1124; }
+@media (max-width: 360px), (max-height: 620px) {
+  .pword { font-size: 3.6rem; }
+  .ptime { font-size: 4.2rem; }
+  .timer.count { font-size: 8rem; }
+  .btn.big { min-height: 70px; }
+  .wordcard { margin-top: 26px; }
+}
+.pbtns.even .btn.good { flex: 1; }
+body[data-screen^="p-"] .result-banner { width: 100%; }
+.team .thead { display: flex; align-items: center; background: var(--team); border-bottom: 2px solid var(--ink); }
+.team .thead .tname { flex: 1; min-width: 0; border-bottom: 0; }
+.tdice { width: 44px; height: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.tdice .ic { width: 26px; height: 26px; --tint: #fff3d6; }

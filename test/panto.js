@@ -1,0 +1,382 @@
+// בדיקות הפנטומימה: node test/panto.js
+const { chromium } = require('playwright');
+const path = require('path');
+const assert = require('assert');
+const URL = 'file://' + path.resolve(__dirname, '..', 'index.html');
+const SHOTS = process.env.SHOTS;
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1 });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  await page.clock.install();
+  // לחיצה על "התחלה" מיד אחרי הלחיצה הקודמת נבלעת בכוונה (הגנה מלחיצה כפולה), אז מחכים קצת
+  const click = async (a, v) => (a === 'pstart' && await page.clock.runFor(350), page.click(v === undefined ? `[data-a="${a}"]` : `[data-a="${a}"][data-v="${v}"]`));
+  const st = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__panto())));
+  const screen = () => page.evaluate(() => window.__game.screen);
+  const wait = ms => page.clock.runFor(ms);
+  const fits = async name => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('#app *')].some(e => e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1));
+    assert.equal(over, false, 'no horizontal overflow: ' + name);
+    if (SHOTS) await page.addStyleTag({ content: '*,*::before{animation:none!important;transition:none!important}' });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'p-' + name + '.png'), fullPage: true });
+  };
+  async function fresh() {
+    await page.goto(URL);
+    await page.evaluate(() => localStorage.clear());
+    await page.goto(URL);
+  }
+  async function addPlayers(names) {
+    for (const n of names) { await page.fill('#pname', n); await click('padd'); }
+  }
+
+  // ---------- 1. לוגיקה טהורה ----------
+  await fresh();
+  const logic = await page.evaluate(() => {
+    const L = window.PantoLogic, out = { teamFail: [], allFail: [] };
+    for (let sim = 0; sim < 300; sim++) {
+      // קבוצות בגדלים 2,3,3 לאורך 6 סבבים
+      const teams = [['a', 'b'], ['c', 'd', 'e'], ['f', 'g', 'h']];
+      const turns = [0, 0, 0], mt = {}, seq = [];
+      let last = null;
+      for (let r = 0; r < 6; r++) {
+        L.roundOrder([0, 1, 2], last).forEach(u => {
+          const p = L.pickPerformer(teams[u], mt);
+          mt[p] = (mt[p] || 0) + 1; turns[u]++; seq.push(u); last = u;
+        });
+      }
+      const spread = teams.map(t => { const c = t.map(m => mt[m] || 0); return Math.max(...c) - Math.min(...c); });
+      const twice = seq.some((u, i) => i && seq[i - 1] === u);
+      if (turns.some(t => t !== 6) || spread.some(s => s > 1) || twice) out.teamFail.push({ turns, spread, seq });
+      // כולם נגד כולם: 5 שחקנים, 4 סבבים
+      const t2 = [0, 0, 0, 0, 0], s2 = [];
+      let l2 = null;
+      for (let r = 0; r < 4; r++) L.roundOrder([0, 1, 2, 3, 4], l2).forEach(p => { t2[p]++; s2.push(p); l2 = p; });
+      if (t2.some(t => t !== 4) || s2.some((p, i) => i && s2[i - 1] === p)) out.allFail.push({ t2, s2 });
+    }
+    // מאגר המילים
+    const fam = window.PANTO_CATEGORIES.concat(window.CATEGORIES).filter(c => !c.adult).map(c => c.id);
+    const pool = L.buildPool(fam, window.CATEGORIES, window.PANTO_CATEGORIES);
+    let used = [];
+    const shown = [];
+    for (let i = 0; i < 300; i++) { const r = L.draw(pool, used); used = r.used; shown.push(r.item.w); }
+    out.uniq = new Set(shown).size;
+    out.withBar = shown.filter(w => w.includes('|')).length;
+    const hints = new Set(window.CATEGORIES.flatMap(c => Object.values(c.hintsAll).flat()));
+    out.hintOnly = shown.filter(w => hints.has(w) && !window.CATEGORIES.some(c => c.words.includes(w)) && !window.PANTO_CATEGORIES.some(c => c.words.includes(w))).length;
+    out.poolDup = pool.length - new Set(pool.map(x => x.w)).size;
+    out.adultOff = pool.filter(x => x.id === 'adult').length;
+    out.adultOn = L.buildPool(fam.concat('adult'), window.CATEGORIES, window.PANTO_CATEGORIES).filter(x => x.id === 'adult').length;
+    out.long = window.PANTO_CATEGORIES.flatMap(c => c.words.filter(w => w.trim().split(/\s+/).length > 2));
+    out.sizes = window.PANTO_CATEGORIES.map(c => c.words.length);
+    // כשהמאגר נגמר: ממשיכים בלי לחזור על 20 המילים האחרונות
+    const small = L.buildPool(['shows'], window.CATEGORIES, window.PANTO_CATEGORIES);
+    let u2 = [];
+    const seq = [];
+    for (let i = 0; i < small.length + 30; i++) { const r = L.draw(small, u2); u2 = r.used; seq.push(r.item.w); }
+    const first = seq.slice(0, small.length), after = seq.slice(small.length);
+    out.smallUniq = new Set(first).size === small.length;
+    out.repeatRecent = after.slice(0, 20).filter(w => first.slice(-20).includes(w)).length;
+    out.rank = L.ranking([3, 5, 5, 1]).map(r => r.place + ':' + r.i).join(',');
+    out.pts = [L.pts(0), L.pts(1), L.pts(2)];
+    return out;
+  });
+  assert.deepEqual(logic.teamFail, [], 'teams: equal turns, fair performers, never twice in a row');
+  assert.deepEqual(logic.allFail, [], 'everyone mode: equal turns, never twice in a row');
+  assert.equal(logic.uniq, 300, 'no repeated word in 300 draws');
+  assert.equal(logic.withBar, 0, 'no hint parts in shown words');
+  assert.equal(logic.hintOnly, 0, 'hints are never shown as words');
+  assert.equal(logic.poolDup, 0, 'pool has no duplicates');
+  assert.equal(logic.adultOff, 0, '18+ not in the pool unless chosen');
+  assert.ok(logic.adultOn > 0, '18+ in the pool when chosen');
+  assert.deepEqual(logic.long, [], 'every pantomime word is at most two words');
+  logic.sizes.forEach(n => assert.ok(n >= 50, 'pantomime category has >= 50 words'));
+  assert.ok(logic.smallUniq, 'whole pool used before any repeat');
+  assert.equal(logic.repeatRecent, 0, 'reshuffle skips the last words shown');
+  assert.equal(logic.rank, '1:1,1:2,3:0,4:3', 'ties share a place');
+  assert.deepEqual(logic.pts, ['0 נקודות', 'נקודה אחת', '2 נקודות']);
+
+  // ---------- 2. בחירת משחק ----------
+  assert.equal(await screen(), 'hub', 'app opens on the game picker');
+  assert.ok((await page.textContent('#app')).includes('בחרו משחק'));
+  await fits('hub');
+  await click('go', 'home');
+  assert.equal(await screen(), 'home', 'imposter card opens the imposter game');
+  await click('go', 'hub');
+  assert.equal(await screen(), 'hub', 'back to the picker');
+
+  // ---------- 3. קבוצות ----------
+  await page.evaluate(() => localStorage.setItem('hamitchaze.v1', JSON.stringify({ players: ['דנה', 'יוסי', 'נועה', 'איתי'] })));
+  await page.goto(URL);
+  await click('pgame');
+  assert.equal(await screen(), 'p-setup');
+  let s = await st();
+  assert.deepEqual(s.P.players, ['דנה', 'יוסי', 'נועה', 'איתי'], 'players prefilled from the imposter game');
+  assert.equal(s.P.mode, 'teams', 'teams by default');
+  assert.deepEqual(s.P.teams.map(t => t.length).sort(), [2, 2], 'balanced random teams');
+  assert.equal(s.P.turnSec, 60);
+  await fits('setup-teams');
+  await page.fill('#pname', ' דנה ');
+  await click('padd');
+  assert.ok((await page.textContent('#perr')).includes('כבר יש'), 'duplicate names refused');
+  await click('pdel', 0);
+  assert.ok(await page.isDisabled('[data-a="pcats"]'), 'teams need 2 players each');
+  assert.ok((await page.textContent('#perr')).includes('לפחות'));
+  await addPlayers(['דנה']);
+  // העברת שחקן לקבוצה אחרת
+  s = await st();
+  const mover = s.P.teams[0][0];
+  await click('pmove', mover);
+  s = await st();
+  assert.ok(s.P.teams[1].includes(mover), 'tap moves a player to the next team');
+  assert.ok(await page.isDisabled('[data-a="pcats"]'), 'a team with one player cannot start');
+  await click('pshuffle');
+  s = await st();
+  assert.deepEqual(s.P.teams.map(t => t.length), [2, 2], 'shuffle rebalances');
+  // שמות אקראיים לקבוצות, הגרלה מחדש בקובייה, וגם שם שכותבים לבד
+  s = await st();
+  assert.ok(s.P.teamNames.slice(0, 2).every(n => n && !n.startsWith('קבוצה')), 'teams get random funny names');
+  assert.notEqual(s.P.teamNames[0], s.P.teamNames[1], 'team names differ');
+  const oldName = s.P.teamNames[1];
+  await click('prename', 1);
+  s = await st();
+  assert.ok(s.P.teamNames[1] !== oldName && s.P.teamNames[1] !== s.P.teamNames[0], 'dice draws another name');
+  assert.equal(await page.inputValue('[data-tn="1"]'), s.P.teamNames[1]);
+  await page.fill('[data-tn="0"]', '');
+  await page.click('[data-tn="1"]');
+  assert.ok((await page.inputValue('[data-tn="0"]')).length > 0, 'an emptied name gets a random one');
+  await page.fill('[data-tn="0"]', 'הנמרים');
+  await click('pset', 30);
+  await page.click('[data-k="rounds"][data-v="-1"]'); // 3 -> 2 סבבים
+  await page.click('[data-k="rounds"][data-v="-1"]'); // -> 1
+  s = await st();
+  assert.equal(s.P.rounds, 1);
+  assert.equal(s.P.turnSec, 30);
+  await click('pcats');
+  assert.equal(await screen(), 'p-cats');
+  s = await st();
+  assert.ok(!s.P.cats.includes('adult') && s.P.cats.includes('actions') && s.P.cats.includes('shows') && s.P.cats.includes('food'), 'all but 18+ by default');
+  assert.deepEqual((await page.$$eval('[data-a="pcat"]', b => b.slice(0, 2).map(x => x.dataset.v))), ['actions', 'shows'], 'new categories first');
+  await click('pallcats');
+  assert.ok(await page.isDisabled('[data-a="pbegin"]'), 'no categories = cannot start');
+  await click('pallcats');
+  assert.ok(!(await st()).P.cats.includes('adult'), 'select all skips 18+');
+  assert.ok(!(await page.evaluate(() => window.__game.cats)).includes('actions'), 'imposter categories kept apart');
+  await fits('cats');
+  await click('pbegin');
+  assert.equal(await screen(), 'p-next');
+  s = await st();
+  const t1 = s.G.turn;
+  assert.ok(s.G.units[t1.unit].members.includes(t1.perf), 'performer comes from the playing team');
+  assert.equal(await page.textContent('#pround'), 'סבב 1 מתוך 1');
+  assert.ok((await page.textContent('#app')).includes('רק ' + t1.perf + ' רואה את המילה'));
+  assert.equal(s.G.units[0].name, 'הנמרים', 'team name kept');
+  await fits('next');
+  await click('pstart');
+  assert.equal(await screen(), 'p-count');
+  await fits('count');
+  await wait(3450);
+  assert.equal(await screen(), 'p-play', 'turn starts after 3-2-1');
+  const w1 = await page.textContent('#pword');
+  assert.ok(w1 && !w1.includes('|'));
+  await fits('play');
+  await wait(350);
+  await click('pok');
+  await click('pok'); // לחיצה שנייה מהירה לא נספרת
+  s = await st();
+  assert.equal(s.G.turn.words.length, 1, 'double tap ignored');
+  await wait(350);
+  await click('pok');
+  await wait(350);
+  await click('pskip');
+  s = await st();
+  assert.deepEqual(s.G.turn.words.map(w => w.r), ['ok', 'ok', 'skip']);
+  assert.equal(await page.textContent('#pturnpts'), '2');
+  await click('ppause');
+  assert.equal(await page.locator('#pword').count(), 0, 'paused hides the word');
+  const leftPaused = (await st()).G.turn.left;
+  await wait(5000);
+  assert.equal((await st()).G.turn.left, leftPaused, 'paused timer stands still');
+  await fits('paused');
+  await click('ppause');
+  await wait(26500);
+  assert.ok(await page.evaluate(() => document.getElementById('ptime').classList.contains('low')), 'last seconds in red');
+  await wait(3000);
+  assert.equal(await screen(), 'p-review', 'time up opens the review');
+  s = await st();
+  const rows = s.G.turn.words.map(w => w.r);
+  assert.deepEqual(rows, ['ok', 'ok', 'skip', 'time'], 'review: 2 guessed, 1 skipped, 1 time-up');
+  assert.equal(await page.textContent('#ptotal'), '2 נקודות');
+  await fits('review');
+  await click('prow', 2);
+  assert.equal(await page.textContent('#ptotal'), '3 נקודות', 'toggling a row changes the total');
+  await click('prow', 2);
+  await click('prow', 0);
+  assert.equal(await page.textContent('#ptotal'), 'נקודה אחת');
+  await click('prow', 0);
+  assert.equal(await page.textContent('#ptotal'), '2 נקודות');
+  await click('pconfirm');
+  s = await st();
+  assert.equal(s.G.scores[t1.unit], 2, 'points added');
+  const t2 = s.G.turn;
+  assert.notEqual(t2.unit, t1.unit, 'the other team plays next');
+  await click('pstart');
+  await wait(3450);
+  const w2 = await page.textContent('#pword');
+  assert.notEqual(w2, w1);
+  await click('pok');
+  await wait(31000);
+  await click('pconfirm');
+  assert.equal(await screen(), 'p-end', 'game ends after the last round');
+  s = await st();
+  assert.equal(s.G.scores[t2.unit], 1);
+  assert.equal(await page.textContent('#pwinner'), s.G.units[t1.unit].name, 'winner shown');
+  await page.click('.log summary');
+  const log = await page.textContent('.log');
+  assert.ok(log.includes(w1) && log.includes(w2), 'word details listed');
+  await fits('end');
+  await click('pagain');
+  s = await st();
+  assert.equal(await screen(), 'p-next');
+  assert.deepEqual(s.G.scores, [0, 0], 'replay resets the scores');
+  assert.equal(s.G.round, 1);
+  assert.ok(s.G.used.includes(w1), 'replay keeps fresh words');
+
+  // רענון באמצע תור: חוזרים מושהים, עם אותה מילה ואותו זמן
+  await click('pstart');
+  await wait(3450);
+  await click('pok');
+  await wait(4200);
+  s = await st();
+  const wordMid = s.G.turn.cur.w, leftMid = s.G.turn.left;
+  await page.reload();
+  assert.equal(await screen(), 'hub');
+  assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'resume prompt for pantomime');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'prompt needs an answer');
+  await click('presume');
+  s = await st();
+  assert.equal(await screen(), 'p-play');
+  assert.equal(s.G.turn.paused, true, 'comes back paused');
+  assert.equal(s.G.turn.cur.w, wordMid, 'same word');
+  assert.equal(Math.ceil(s.G.turn.left / 1000), Math.ceil(leftMid / 1000), 'same remaining time');
+  assert.equal(await page.locator('#pword').count(), 0, 'word hidden while paused');
+  await click('ppause');
+  assert.equal(await page.textContent('#pword'), wordMid);
+  // יציאה לבחירת משחק וחזרה: שואלים אם להמשיך
+  await wait(30000);
+  await click('pconfirm');
+  await click('phub');
+  await click('pgame');
+  assert.ok(await page.isVisible('#modal [data-a="pdiscard"]'), 'unfinished game offered again');
+  await click('pdiscard');
+  assert.equal(await screen(), 'p-setup', 'start over opens the setup');
+  assert.equal((await st()).G, null);
+
+  // ---------- 4. כולם נגד כולם + תיקו ----------
+  await fresh();
+  await click('pgame');
+  await click('pset', 'all');
+  await addPlayers(['אור', 'בר', 'גיל']);
+  s = await st();
+  assert.equal(s.P.perfPoint, true, 'performer point on by default');
+  assert.equal(s.P.wordSec, 0, 'no word timer by default');
+  assert.equal(s.P.targetA, 10);
+  await page.click('[data-k="rounds"][data-v="-1"]');
+  await page.click('[data-k="rounds"][data-v="-1"]');
+  await fits('setup-all');
+  await click('pcats');
+  await click('pbegin');
+  s = await st();
+  const perf1 = s.G.turn.unit;
+  await click('pstart');
+  assert.equal(await screen(), 'p-word');
+  assert.equal(await page.locator('#ptime').count(), 0, 'no timer when none chosen');
+  await fits('word');
+  await click('pwho');
+  const opts = await page.$$eval('#modal [data-a="pguess"]', b => b.map(x => +x.dataset.v));
+  assert.equal(opts.length, 2, 'the performer is not a guesser');
+  assert.ok(!opts.includes(perf1));
+  await fits('who');
+  await page.click(`#modal [data-a="pguess"][data-v="${opts[0]}"]`);
+  assert.equal(await screen(), 'p-result');
+  assert.ok((await page.textContent('#pres-who')).includes(s.G.units[opts[0]].name));
+  await fits('result');
+  // תיקון: מישהו אחר ניחש
+  await click('pfix');
+  await page.click(`#modal [data-a="pguess"][data-v="${opts[1]}"]`);
+  assert.ok((await page.textContent('#pres-who')).includes(s.G.units[opts[1]].name), 'fix changes the guesser');
+  await click('pfix');
+  await page.click('#modal [data-a="pguess"][data-v="-1"]');
+  assert.ok((await page.textContent('#pres-who')).includes('אף אחד'), 'fix to nobody');
+  await click('pfix');
+  await page.click(`#modal [data-a="pguess"][data-v="${opts[0]}"]`);
+  await click('pnext');
+  s = await st();
+  const g1 = opts[0], third = opts[1];
+  assert.equal(s.G.scores[g1], 1, 'guesser +1');
+  assert.equal(s.G.scores[perf1], 1, 'performer +1');
+  assert.equal(s.G.scores[third], 0);
+  assert.notEqual(s.G.turn.unit, perf1, 'nobody plays twice in a row');
+  for (let k = 0; k < 2; k++) {
+    await click('pstart');
+    await wait(350);
+    await click('pnone');
+    await click('pnext');
+  }
+  assert.equal(await screen(), 'p-end');
+  s = await st();
+  assert.equal(s.G.scores[third], 0, 'nobody guessed = no points');
+  assert.ok((await page.textContent('#pwinner')).includes('תיקו'), 'tie shown');
+  await fits('tie');
+  await click('ptb');
+  s = await st();
+  assert.deepEqual([...s.G.tb].sort(), [g1, perf1].sort(), 'tie-break only for the tied players');
+  assert.deepEqual([...s.G.order].sort(), [g1, perf1].sort());
+  assert.ok((await page.textContent('#app')).includes('סבב הכרעה'));
+  // תור ראשון בהכרעה: אף אחד לא מנחש. תור שני: הראשון מנחש
+  const tbFirst = s.G.turn.unit;
+  await click('pstart');
+  await wait(350);
+  await click('pnone');
+  await click('pnext');
+  s = await st();
+  assert.notEqual(s.G.turn.unit, third, 'the third player does not act in the tie-break');
+  await click('pstart');
+  await click('pwho');
+  const tbOpts = await page.$$eval('#modal [data-a="pguess"]', b => b.map(x => +x.dataset.v));
+  assert.deepEqual(tbOpts, [tbFirst], 'only tied players can be marked as guessers');
+  await page.click(`#modal [data-a="pguess"][data-v="${tbFirst}"]`);
+  await click('pnext');
+  assert.equal(await screen(), 'p-end');
+  s = await st();
+  assert.equal(await page.textContent('#pwinner'), s.G.units[tbFirst].name, 'tie-break decides the winner');
+  // משחק חוזר שבו אף אחד לא מנחש: תיקו של כולם, ואפשר לסיים בתיקו
+  await click('pagain');
+  for (let k = 0; k < 3; k++) {
+    await click('pstart');
+    await wait(350);
+    await click('pnone');
+    await click('pnext');
+  }
+  assert.ok((await page.textContent('#pwinner')).includes('תיקו'));
+  await click('ptieok');
+  assert.ok((await page.textContent('.result-banner')).includes('ניצחון משותף'), 'game can end in a tie');
+  assert.equal(await page.locator('[data-a="ptb"]').count(), 0);
+  await click('phub');
+  assert.equal(await screen(), 'hub');
+
+  // ---------- 5. מסך קטן ----------
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto(URL);
+  await fits('hub-360');
+  await click('pgame');
+  await fits('setup-360');
+
+  assert.deepEqual(errors, [], 'no console errors');
+  await browser.close();
+  console.log('✅ בדיקות הפנטומימה עברו');
+})().catch(e => { console.error('❌', e); process.exit(1); });

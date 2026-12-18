@@ -15,7 +15,7 @@
   }
 
   var S = {
-    screen: 'home',
+    screen: 'hub', // בוחרים משחק: המתחזה או פנטומימה
     players: ['', '', '', ''],
     imposters: 1,
     hint: true,
@@ -29,6 +29,10 @@
     resume: null,
     error: ''
   };
+
+  // אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים מאותו מקום בלי לשאול
+  var KEEP = false;
+  try { KEEP = sessionStorage.getItem(KEEP_KEY) === '1'; sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
 
   // ---------- אחסון ----------
   function load() {
@@ -50,8 +54,7 @@
       if (Array.isArray(d.used)) S.used = d.used;
       // סיבוב שלא הסתיים: אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים אותו ישר,
       // ובחזרה רגילה לאפליקציה שואלים אם להמשיך או להתחיל מחדש במסך הבית
-      var keep = false;
-      try { keep = sessionStorage.getItem(KEEP_KEY) === '1'; sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
+      var keep = KEEP;
       var r = d.round;
       if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
           Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.revealed)) {
@@ -143,6 +146,13 @@
         });
       },
       low: function () { play(function (c) { tone(c, 660, 0, 0.06, 'sine', 0.08); }); },
+      // פנטומימה
+      beep: function () { play(function (c) { tone(c, 660, 0, 0.14, 'square', 0.08); }); },
+      go: function () { play(function (c) { tone(c, 990, 0, 0.32, 'square', 0.09); tone(c, 1320, 0.04, 0.3, 'triangle', 0.08); }); },
+      ding: function () { play(function (c) { tone(c, 880, 0, 0.12, 'triangle', 0.16); tone(c, 1320, 0.08, 0.32, 'triangle', 0.14); }); },
+      skip: function () { play(function (c) { hiss(c, 0, 0.14, 0.12, 2400, 600); tone(c, 330, 0, 0.12, 'sine', 0.06, 240); }); },
+      buzzer: function () { play(function (c) { tone(c, 150, 0, 0.8, 'sawtooth', 0.12); tone(c, 157, 0, 0.8, 'square', 0.06); }); },
+      win: function () { play(function (c) { [523, 659, 784, 1047].forEach(function (f, k) { tone(c, f, k * 0.12, 0.3, 'triangle', 0.13); }); tone(c, 1047, 0.5, 0.7, 'triangle', 0.12); tone(c, 784, 0.5, 0.7, 'sine', 0.1); }); },
       timeup: function () { play(function (c) { [0, 0.22, 0.44].forEach(function (at) { tone(c, 740, at, 0.16, 'square', 0.1); }); tone(c, 370, 0.66, 0.5, 'square', 0.1); }); }
     };
   })();
@@ -280,9 +290,9 @@
 
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); installEvent = e;
-    if (S.screen === 'home') render();
+    if (S.screen === 'home' || S.screen === 'hub') render();
   });
-  window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home') render(); });
+  window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home' || S.screen === 'hub') render(); });
 
   // ----- שיתוף לחברים -----
   var SHARE_URL = 'https://hamitchaze-games.github.io/imposter/';
@@ -301,11 +311,11 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.11';
+  var VERSION = '1.12';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'כל המילים במשחק קצרות עכשיו: מילה או שתיים, בלי משפטים, כדי שאפשר יהיה לענות עליהן.',
-    'הקטגוריות "מצחיק ומביך" ו"גס ושובב" נכתבו מחדש בהתאם.'
+    'משחק חדש: ' + window.PANTO_NAME + '! בקבוצות או כולם נגד כולם, עם טיימר וניקוד.',
+    'במשחק החדש יש שתי קטגוריות משלו: "פעולות" ו"סרטים וסדרות".'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
@@ -329,15 +339,31 @@
     try { last = localStorage.getItem(VER_KEY); } catch (e) { return; }
     if (last === VERSION) return;
     if (last || returning) {
-      if (S.screen !== 'home' || S.resume) return; // נציג בפעם הבאה שפותחים במסך הבית
+      if (S.screen !== 'hub' || S.resume || (Panto && Panto.pending())) return; // נציג בפעם הבאה שפותחים במסך הבית
       modal.innerHTML = newsSheet(); modal.hidden = false;
     }
     try { localStorage.setItem(VER_KEY, VERSION); } catch (e) {}
   }
  // מוצג במסך הבית. מעלים יחד עם הגרסה ב-sw.js בכל עדכון
 
+  // בחירת משחק
+  V.hub = function () {
+    return '<section class="screen center hub">' +
+      '<div class="hero">' + logoSvg() + '</div>' +
+      '<h1>ה<span class="accent">מתחזה</span></h1>' +
+      '<p class="sub">משחקי חברה לטלפון אחד</p>' +
+      '<div class="grow"></div>' +
+      '<h2 class="pick">בחרו משחק</h2>' +
+      '<div class="stack">' +
+      '<button class="game-card" data-a="go" data-v="home">' + icon('mask', 'mustard') + '<span><b>המתחזה</b><small>כולם מכירים את המילה הסודית, חוץ מאחד</small></span></button>' +
+      '<button class="game-card" data-a="pgame">' + icon('mime', 'teal') + '<span><b>' + window.PANTO_NAME + '</b><small>מציגים בלי מילים, ומנחשים. בקבוצות או כולם נגד כולם</small></span></button>' +
+      '<button class="btn secondary" data-a="share">' + icon('share') + 'שיתוף לחברים</button>' +
+      '</div><p class="ver">' + (canInstall() ? '<button class="link" data-a="install">התקנה למסך הבית</button> · ' : '') + 'גרסה ' + VERSION + '</p></section>';
+  };
+
   V.home = function () {
     return '<section class="screen center">' +
+      '<div class="home-top"><button class="icon-btn" data-a="go" data-v="hub" aria-label="חזרה למשחקים">' + icon('back') + 'משחקים</button></div>' +
       '<div class="grow"></div>' +
       '<div class="hero">' + logoSvg() + '<span class="stamp">סודי ביותר</span></div>' +
       '<h1>ה<span class="accent">מתחזה</span></h1>' +
@@ -570,7 +596,10 @@
       render();
       if (S.screen === 'discuss') runTimer();
     },
-    discard: function () { S.resume = null; save(); modal.hidden = true; modal.innerHTML = ''; },
+    discard: function () {
+      S.resume = null; save(); modal.hidden = true; modal.innerHTML = '';
+      if (Panto && Panto.pending()) Panto.ask();
+    },
     add: function () {
       if (S.players.length < MAX_PLAYERS) S.players.push('');
       render();
@@ -638,8 +667,9 @@
   };
 
   var QUIET = ['show', 'next', 'begin', 'revealyes']; // לפעולות האלה יש צליל משלהן
+  function mustAnswer() { return !!S.resume || !!(Panto && Panto.pending()); }
   document.addEventListener('click', function (e) {
-    if (e.target === modal) return S.resume ? null : A.close();
+    if (e.target === modal) return mustAnswer() ? null : A.close();
     var el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
     var fn = A[el.dataset.a];
@@ -656,7 +686,7 @@
     var nxt = inputs[+e.target.dataset.i + 1];
     if (nxt) nxt.focus(); else e.target.blur();
   });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden && !S.resume) A.close(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !modal.hidden && !mustAnswer()) A.close(); });
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     try {
@@ -683,11 +713,21 @@
     document.body.appendChild(bar);
   }
 
-  var returning = false;
-  try { returning = !!localStorage.getItem('hamitchaze.v1'); } catch (e) {}
   load();
+  // המשחק השני (פנטומימה) מתחבר למסכים ולפעולות של האפליקציה
+  var Panto = window.PantoSetup ? window.PantoSetup({
+    S: S, V: V, A: A, Snd: Snd, app: app, modal: modal, go: go, render: render, esc: esc,
+    vibrate: vibrate, xl: xl, setting: setting, confetti: confetti
+  }) : null;
+  if (Panto) QUIET = QUIET.concat(Panto.quiet);
+
+  var returning = false;
+  try { returning = !!localStorage.getItem('hamitchaze.v1') || !!localStorage.getItem('hamitchaze.panto'); } catch (e) {}
+  if (Panto) Panto.load(KEEP && !S.round);
   render();
-  if (S.resume) askResume(); else whatsNew(returning);
+  if (S.resume) askResume(); else if (Panto && Panto.pending()) Panto.ask(); else whatsNew(returning);
   if (S.screen === 'discuss') runTimer();
+  if (Panto) Panto.onShow();
   window.__game = S; // לבדיקות
+  window.__panto = Panto ? Panto.state : function () { return {}; };
 })();
