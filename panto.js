@@ -168,10 +168,27 @@
         if (G) localStorage.setItem(GAME_KEY, JSON.stringify(G)); else localStorage.removeItem(GAME_KEY);
       } catch (e) {}
     }
+    // שמירה פגומה (או מגרסה אחרת) לא מפילה את האפליקציה: פשוט מוותרים עליה
+    function validGame(g) {
+      try {
+        var n = g && Array.isArray(g.units) ? g.units.length : 0, t = g && g.turn;
+        var unitOk = function (i) { return i === (i | 0) && i >= 0 && i < n; };
+        return !!(n && !g.over && g.cfg && typeof g.cfg === 'object' && Array.isArray(g.cfg.cats) && g.cfg.cats.length &&
+          TURN_TIMES.indexOf(g.cfg.turnSec) !== -1 && WORD_TIMES.indexOf(g.cfg.wordSec) !== -1 &&
+          Array.isArray(g.scores) && g.scores.length === n && Array.isArray(g.turns) && g.turns.length === n &&
+          Array.isArray(g.order) && g.order.length && g.order.every(unitOk) && Array.isArray(g.used) && Array.isArray(g.log) &&
+          g.units.every(function (u) { return u && typeof u.name === 'string' && (g.mode !== 'teams' || Array.isArray(u.members)); }) &&
+          g.mt && typeof g.mt === 'object' && (!g.tb || (Array.isArray(g.tb) && g.tb.every(unitOk))) &&
+          t && typeof t === 'object' && unitOk(t.unit) && typeof t.perf === 'string' && Array.isArray(t.words) && typeof t.left === 'number' &&
+          TURN_SCREENS.indexOf(g.screen) !== -1 &&
+          (g.screen === 'p-next' || g.screen === 'p-count' || g.screen === 'p-review' || (t.cur && typeof t.cur.w === 'string')) &&
+          (g.screen !== 'p-result' || (t.res && typeof t.res === 'object')));
+      } catch (e) { return false; }
+    }
     function loadGame(keep) {
       var g = null;
       try { g = JSON.parse(localStorage.getItem(GAME_KEY) || 'null'); } catch (e) {}
-      if (!g || g.over || !Array.isArray(g.units) || !Array.isArray(g.scores) || !g.turn || TURN_SCREENS.indexOf(g.screen) === -1) {
+      if (!validGame(g)) {
         try { localStorage.removeItem(GAME_KEY); } catch (e) {}
         return;
       }
