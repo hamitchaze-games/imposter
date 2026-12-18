@@ -120,7 +120,7 @@
     var P = {
       mode: 'teams', players: [], teamCount: 2, teams: null, teamNames: [],
       turnSec: 60, wordSec: 0, len: 'rounds', rounds: 3, targetT: 20, targetA: 10, perfPoint: true,
-      cats: famCats(), seenCats: PCATS.map(function (c) { return c.id; }), error: ''
+      cats: famCats(), seenCats: PCATS.map(function (c) { return c.id; }), used: [], error: ''
     };
     var G = null; // המשחק עצמו
     var pending = null; // משחק שלא הסתיים ומחכה לתשובה "להמשיך?"
@@ -148,6 +148,7 @@
       if (d.targetT >= 5 && d.targetT <= 60) P.targetT = d.targetT | 0;
       if (d.targetA >= 5 && d.targetA <= 60) P.targetA = d.targetA | 0;
       if (typeof d.perfPoint === 'boolean') P.perfPoint = d.perfPoint;
+      if (Array.isArray(d.used)) P.used = d.used.filter(function (w) { return typeof w === 'string'; });
       if (Array.isArray(d.cats)) {
         P.cats = d.cats.filter(function (id) { return PCATS.some(function (c) { return c.id === id; }); });
         var seenC = Array.isArray(d.seenCats) ? d.seenCats : [];
@@ -159,7 +160,7 @@
         localStorage.setItem(SET_KEY, JSON.stringify({
           mode: P.mode, players: P.players, teamCount: P.teamCount, teams: P.teams, teamNames: P.teamNames,
           turnSec: P.turnSec, wordSec: P.wordSec, len: P.len, rounds: P.rounds, targetT: P.targetT, targetA: P.targetA,
-          perfPoint: P.perfPoint, cats: P.cats, seenCats: P.seenCats
+          perfPoint: P.perfPoint, cats: P.cats, seenCats: P.seenCats, used: P.used
         }));
       } catch (e) {}
     }
@@ -168,10 +169,27 @@
         if (G) localStorage.setItem(GAME_KEY, JSON.stringify(G)); else localStorage.removeItem(GAME_KEY);
       } catch (e) {}
     }
+    // שמירה פגומה (או מגרסה אחרת) לא מפילה את האפליקציה: פשוט מוותרים עליה
+    function validGame(g) {
+      try {
+        var n = g && Array.isArray(g.units) ? g.units.length : 0, t = g && g.turn;
+        var unitOk = function (i) { return i === (i | 0) && i >= 0 && i < n; };
+        return !!(n && !g.over && g.cfg && typeof g.cfg === 'object' && Array.isArray(g.cfg.cats) && g.cfg.cats.length &&
+          TURN_TIMES.indexOf(g.cfg.turnSec) !== -1 && WORD_TIMES.indexOf(g.cfg.wordSec) !== -1 &&
+          Array.isArray(g.scores) && g.scores.length === n && Array.isArray(g.turns) && g.turns.length === n &&
+          Array.isArray(g.order) && g.order.length && g.order.every(unitOk) && Array.isArray(g.used) && Array.isArray(g.log) &&
+          g.units.every(function (u) { return u && typeof u.name === 'string' && (g.mode !== 'teams' || Array.isArray(u.members)); }) &&
+          g.mt && typeof g.mt === 'object' && (!g.tb || (Array.isArray(g.tb) && g.tb.every(unitOk))) &&
+          t && typeof t === 'object' && unitOk(t.unit) && typeof t.perf === 'string' && Array.isArray(t.words) && typeof t.left === 'number' &&
+          TURN_SCREENS.indexOf(g.screen) !== -1 &&
+          (g.screen === 'p-next' || g.screen === 'p-count' || g.screen === 'p-review' || (t.cur && typeof t.cur.w === 'string')) &&
+          (g.screen !== 'p-result' || (t.res && typeof t.res === 'object')));
+      } catch (e) { return false; }
+    }
     function loadGame(keep) {
       var g = null;
       try { g = JSON.parse(localStorage.getItem(GAME_KEY) || 'null'); } catch (e) {}
-      if (!g || g.over || !Array.isArray(g.units) || !Array.isArray(g.scores) || !g.turn || TURN_SCREENS.indexOf(g.screen) === -1) {
+      if (!validGame(g)) {
         try { localStorage.removeItem(GAME_KEY); } catch (e) {}
         return;
       }
@@ -224,6 +242,7 @@
     function drawWord() {
       var r = L.draw(pool(), G.used);
       G.used = r.used;
+      P.used = r.used; saveSetup(); // זוכרים גם למשחק הבא, כדי שמילים לא יחזרו
       return { w: r.item.w, c: r.item.c };
     }
     function allIds() { return G.units.map(function (_, i) { return i; }); }
@@ -326,6 +345,7 @@
     function pgo(screen) {
       if (cd && screen !== 'p-count') { clearInterval(cd); cd = null; }
       if (G) { G.screen = screen; saveGame(); }
+      if (screen === 'p-next') tapAt = Date.now(); // לחיצה כפולה על "המשך" לא תתחיל מיד את התור הבא
       api.go(screen);
       var live = screen === 'p-count' || screen === 'p-play' || screen === 'p-word';
       wake(live);
@@ -378,6 +398,9 @@
 
     window.addEventListener('pagehide', function () { if (G && !G.over) saveGame(); });
     document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden' && G && G.turn && S.screen === 'p-count') {
+        G.turn.cur = null; pgo('p-next'); return; // יצאו באמצע הספירה לאחור: התור יתחיל כשיחזרו
+      }
       if (document.visibilityState !== 'hidden' || !timed() || G.turn.paused) return;
       G.turn.paused = true; saveGame(); api.render(); // יצאו מהאפליקציה באמצע תור: עוצרים את השעון
     });
@@ -709,7 +732,7 @@
         var units = teams
           ? P.teams.map(function (m, k) { return { name: String(P.teamNames[k] || '').trim() || randomTeamName(), color: COLORS[k], members: m.slice() }; })
           : P.players.map(function (p) { return { name: p }; });
-        newGame(cfg, units);
+        newGame(cfg, units, P.used.slice());
         pgo('p-next');
       },
       pstart: function () {

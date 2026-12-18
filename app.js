@@ -311,7 +311,7 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.12';
+  var VERSION = '1.13';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
     'משחק חדש: ' + window.PANTO_NAME + '! בקבוצות או כולם נגד כולם, עם טיימר וניקוד.',
