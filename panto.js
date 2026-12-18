@@ -120,7 +120,7 @@
     var P = {
       mode: 'teams', players: [], teamCount: 2, teams: null, teamNames: [],
       turnSec: 60, wordSec: 0, len: 'rounds', rounds: 3, targetT: 20, targetA: 10, perfPoint: true,
-      cats: famCats(), seenCats: PCATS.map(function (c) { return c.id; }), error: ''
+      cats: famCats(), seenCats: PCATS.map(function (c) { return c.id; }), used: [], error: ''
     };
     var G = null; // המשחק עצמו
     var pending = null; // משחק שלא הסתיים ומחכה לתשובה "להמשיך?"
@@ -148,6 +148,7 @@
       if (d.targetT >= 5 && d.targetT <= 60) P.targetT = d.targetT | 0;
       if (d.targetA >= 5 && d.targetA <= 60) P.targetA = d.targetA | 0;
       if (typeof d.perfPoint === 'boolean') P.perfPoint = d.perfPoint;
+      if (Array.isArray(d.used)) P.used = d.used.filter(function (w) { return typeof w === 'string'; });
       if (Array.isArray(d.cats)) {
         P.cats = d.cats.filter(function (id) { return PCATS.some(function (c) { return c.id === id; }); });
         var seenC = Array.isArray(d.seenCats) ? d.seenCats : [];
@@ -159,7 +160,7 @@
         localStorage.setItem(SET_KEY, JSON.stringify({
           mode: P.mode, players: P.players, teamCount: P.teamCount, teams: P.teams, teamNames: P.teamNames,
           turnSec: P.turnSec, wordSec: P.wordSec, len: P.len, rounds: P.rounds, targetT: P.targetT, targetA: P.targetA,
-          perfPoint: P.perfPoint, cats: P.cats, seenCats: P.seenCats
+          perfPoint: P.perfPoint, cats: P.cats, seenCats: P.seenCats, used: P.used
         }));
       } catch (e) {}
     }
@@ -241,6 +242,7 @@
     function drawWord() {
       var r = L.draw(pool(), G.used);
       G.used = r.used;
+      P.used = r.used; saveSetup(); // זוכרים גם למשחק הבא, כדי שמילים לא יחזרו
       return { w: r.item.w, c: r.item.c };
     }
     function allIds() { return G.units.map(function (_, i) { return i; }); }
@@ -730,7 +732,7 @@
         var units = teams
           ? P.teams.map(function (m, k) { return { name: String(P.teamNames[k] || '').trim() || randomTeamName(), color: COLORS[k], members: m.slice() }; })
           : P.players.map(function (p) { return { name: p }; });
-        newGame(cfg, units);
+        newGame(cfg, units, P.used.slice());
         pgo('p-next');
       },
       pstart: function () {
