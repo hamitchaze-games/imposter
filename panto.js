@@ -42,6 +42,18 @@
       shuffled(players, rng).forEach(function (p, i) { t[(i + off) % n].push(p); });
       return t;
     },
+    // הקטגוריות של הפנטומימה: רק מילים שאפשר להציג בלי לדבר (window.PANTO_FILTER)
+    gameCats: function (pantoCats, cats, filter) {
+      filter = filter || {};
+      var hide = filter.hide || [], only = filter.only || {}, skip = filter.skip || {};
+      return (pantoCats || []).concat((cats || []).filter(function (c) { return hide.indexOf(c.id) === -1; })).map(function (c) {
+        var words = c.words.map(function (w) { return String(w).split('|')[0].trim(); }).filter(function (w) {
+          if (only[c.id]) return only[c.id].indexOf(w) !== -1;
+          return !skip[c.id] || skip[c.id].indexOf(w) === -1;
+        });
+        return { id: c.id, name: c.name, adult: c.adult, words: words };
+      }).filter(function (c) { return c.words.length; });
+    },
     // מאגר המילים: מהקטגוריות שנבחרו, בלי הרמזים, בלי כפילויות
     buildPool: function (catIds, cats, pantoCats) {
       var seen = {}, out = [];
@@ -96,7 +108,7 @@
     var S = api.S, V = api.V, A = api.A, Snd = api.Snd, esc = api.esc, modal = api.modal, app = api.app;
     var SET_KEY = 'hamitchaze.panto';
     var GAME_KEY = 'hamitchaze.panto.game';
-    var PCATS = (window.PANTO_CATEGORIES || []).concat(window.CATEGORIES || []);
+    var PCATS = L.gameCats(window.PANTO_CATEGORIES, window.CATEGORIES, window.PANTO_FILTER);
     var COLORS = ['#e2664f', '#6fb3a8', '#9db7e8', '#e3a92b', '#b99ad8', '#9cc97a'];
     // שמות קלילים לקבוצות: מוגרלים לבד, אפשר להגריל אחר בלחיצה על הקובייה או לכתוב שם משלכם
     var TEAM_NAMES = [
@@ -236,7 +248,11 @@
     var poolCache = { key: '', pool: [] };
     function pool() {
       var key = G.cfg.cats.join(',');
-      if (poolCache.key !== key) poolCache = { key: key, pool: L.buildPool(G.cfg.cats, window.CATEGORIES, window.PANTO_CATEGORIES) };
+      if (poolCache.key !== key) {
+        var pl = L.buildPool(G.cfg.cats, PCATS);
+        if (!pl.length) pl = L.buildPool(famCats(), PCATS); // משחק שמור עם קטגוריה שכבר לא בפנטומימה
+        poolCache = { key: key, pool: pl };
+      }
       return poolCache.pool;
     }
     function drawWord() {
