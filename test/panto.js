@@ -376,6 +376,80 @@ const SHOTS = process.env.SHOTS;
   await click('pgame');
   await fits('setup-360');
 
+  // ---------- 6. באגים שתוקנו ----------
+  // שמירה פגומה לא מפילה את האפליקציה
+  await page.goto(URL);
+  await page.evaluate(() => localStorage.setItem('hamitchaze.panto.game', JSON.stringify({ units: [{ name: 'א' }], scores: [0], turn: {}, screen: 'p-play' })));
+  await page.goto(URL);
+  assert.equal(await screen(), 'hub', 'corrupt saved game: app still opens');
+  assert.ok(await page.isVisible('[data-a="pgame"]'), 'corrupt saved game: picker is shown');
+  assert.equal(await page.evaluate(() => localStorage.getItem('hamitchaze.panto.game')), null, 'corrupt saved game is dropped');
+  // לחיצה כפולה על "המשך" לא חושפת את המילה של התור הבא
+  await fresh();
+  await click('pgame');
+  await click('pset', 'all');
+  await addPlayers(['רון', 'שי', 'תום']);
+  await click('pcats');
+  await click('pbegin');
+  await click('pstart');
+  await wait(350);
+  await click('pnone');
+  await wait(350);
+  await page.evaluate(() => { // שתי לחיצות מהירות באותו מקום
+    document.querySelector('[data-a="pnext"]').click();
+    document.querySelector('[data-a="pstart"]').click();
+  });
+  assert.equal(await screen(), 'p-next', 'double tap does not start the next turn');
+  assert.equal((await st()).G.turn.cur, null, 'double tap does not draw a word');
+  // מילים לא חוזרות גם במשחק חדש אחרי מסך ההגדרות
+  const usedBefore = (await st()).G.used.slice();
+  await page.goto(URL);
+  await click('pdiscard'); // מתחילים משחק חדש במקום להמשיך
+  await click('pcats');
+  await click('pbegin');
+  const usedAfter = (await st()).G.used;
+  assert.ok(usedBefore.length > 0 && usedBefore.every(w => usedAfter.includes(w)), 'new game remembers words already shown');
+  // יוצאים מהאפליקציה באמצע הספירה לאחור: התור לא מתחיל בלי אף אחד
+  await fresh();
+  await click('pdiscard'); // המשחק הקודם עדיין שמור (נשמר ביציאה מהדף), מתחילים חדש
+  await click('pset', 'teams');
+  await addPlayers(['א1', 'ב1', 'ג1', 'ד1']);
+  await click('pcats');
+  await click('pbegin');
+  await click('pstart');
+  await wait(1000);
+  const vis = v => page.evaluate(v => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+  await vis('hidden');
+  await wait(5000);
+  await vis('visible');
+  assert.equal(await screen(), 'p-next', 'leaving during the countdown goes back to the turn screen');
+  assert.equal((await st()).G.turn.cur, null, 'no word drawn while away');
+  await click('pstart');
+  await wait(3100);
+  assert.equal(await screen(), 'p-play', 'turn can start again after coming back');
+
+  // משחק עד נקודות: נגמר רק בסוף סבב שלם, גם אם קבוצה הגיעה ליעד בתור הראשון
+  await fresh();
+  await click('pdiscard');
+  await click('pset', 'teams');
+  await addPlayers(['ק1', 'ק2', 'ק3', 'ק4', 'ק5', 'ק6']);
+  await page.click('[data-a="pstep"][data-k="teams"][data-v="1"]');
+  await click('pset', '30');
+  await click('pset', 'points');
+  while ((await st()).P.targetT > 5) await page.click('[data-a="pstep"][data-k="target"][data-v="-1"]');
+  await click('pcats');
+  await click('pbegin');
+  for (let k = 0; k < 3; k++) {
+    assert.equal(await screen(), 'p-next', 'points game goes on until the round is over (turn ' + (k + 1) + ')');
+    await click('pstart');
+    await wait(3100);
+    if (k === 0) for (let j = 0; j < 6; j++) { await wait(350); await click('pok'); }
+    await wait(31000);
+    await click('pconfirm');
+  }
+  assert.equal(await screen(), 'p-end', 'points game ends after the full round');
+  assert.equal((await st()).G.round, 1);
+
   assert.deepEqual(errors, [], 'no console errors');
   await browser.close();
   console.log('✅ בדיקות הפנטומימה עברו');
