@@ -23,6 +23,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
     await page.goto(URL);
     await page.evaluate(() => localStorage.clear());
     await page.goto(URL);
+    await goto('home');
     await goto('setup');
     while (await page.locator('input[type=text]').count() < names.length) await click('add');
     while (await page.locator('input[type=text]').count() > names.length) await page.click('[data-a="rm"][data-v="0"]');
@@ -61,6 +62,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal((await game()).sound, false, 'sound can be switched off');
   await page.goto(URL);
   assert.equal((await game()).sound, false, 'sound choice is remembered');
+  await goto('home');
   await goto('setup');
   await click('sound');
   assert.equal(await page.locator('[data-k="time"]').count(), 0, 'no minutes stepper while timer off');
@@ -134,7 +136,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   const resumeBack = async () => { assert.ok(await page.isVisible('#modal [data-a="resume"]'), 'resume prompt shown'); await click('resume'); };
   await page.goto(URL);
   g = await game();
-  assert.equal(g.screen, 'home', 'app opens on the home screen before answering');
+  assert.equal(g.screen, 'hub', 'app opens on the game picker before answering');
   assert.equal(await page.locator('.secret[data-role]').count(), 0, 'no secret card shown before answering');
   await page.keyboard.press('Escape');
   assert.ok(await page.isVisible('#modal [data-a="resume"]'), 'prompt cannot be dismissed without answering');
@@ -163,10 +165,11 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await page.goto(URL);
   await click('discard');
   g = await game();
-  assert.equal(g.screen, 'home', 'discarding goes to the home screen');
+  assert.equal(g.screen, 'hub', 'discarding goes to the game picker');
   assert.equal(g.round, null, 'discarded round is gone');
   await page.goto(URL);
   assert.ok(await page.isHidden('#modal'), 'no prompt after discarding');
+  await goto('home');
   await goto('setup');
   await goto('home');
 
@@ -231,6 +234,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await page.goto(URL);
   g = await game();
   assert.deepEqual(g.cats, ['food', 'animals', 'funny', 'types', 'nightlife'], 'new categories switch on for returning players');
+  await goto('home');
   await goto('setup');
   await goto('cats');
   await click('allcats');
@@ -266,6 +270,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   // 8. חוקים + שלמות מאגר המילים
   await page.evaluate(() => localStorage.clear());
   await page.goto(URL);
+  await goto('home');
   await click('rules');
   assert.ok(await page.isVisible('.sheet'));
   await shot('9-rules');
@@ -337,6 +342,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await p2.reload();
   assert.ok(await p2.isHidden('#modal'), 'news shown only once');
   // מי שמתעדכן מגרסה שעוד לא זכרה מספר גרסה
+  await p2.click('[data-a="go"][data-v="home"]');
   await p2.click('[data-a="go"][data-v="setup"]');
   await p2.click('[data-a="hint"]');
   await p2.click('[data-a="hint"]');
@@ -393,6 +399,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await iosCtx.close();
   // מדמים גרסה חדשה באתר: המכשיר מוריד אותה ומציע לעדכן
   await p2.reload();
+  await p2.click('[data-a="go"][data-v="home"]');
   await p2.click('[data-a="go"][data-v="setup"]');
   await p2.click('[data-a="go"][data-v="cats"]');
   await p2.click('[data-a="start"]');
