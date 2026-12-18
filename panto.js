@@ -5,7 +5,7 @@
   'use strict';
 
   // שם המשחק כפי שהוא מופיע במסכים
-  var NAME = window.PANTO_NAME = 'פנטומימה';
+  var NAME = window.PANTO_NAME = 'פנטו';
 
   // ================= לוגיקה טהורה =================
   function rnd(rng, n) { return Math.floor((rng || Math.random)() * n); }
