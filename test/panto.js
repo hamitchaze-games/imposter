@@ -450,6 +450,35 @@ const SHOTS = process.env.SHOTS;
   assert.equal(await screen(), 'p-end', 'points game ends after the full round');
   assert.equal((await st()).G.round, 1);
 
+  // חלון "מי ניחש?" עוצר את טיימר המילה
+  await fresh();
+  await wait(500);
+  await click('pgame');
+  await click('pset', 'all');
+  await addPlayers(['ט1', 'ט2', 'ט3']);
+  await click('pset', '30');
+  await click('pcats');
+  const allBtn = await page.textContent('[data-a="pallcats"]');
+  assert.ok(allBtn === 'נקו הכול' || allBtn === 'בחרו הכול', 'select-all button is gender-neutral');
+  await click('pbegin');
+  await click('pstart');
+  await wait(2000);
+  for (const w of [360, 390]) {
+    await page.setViewportSize({ width: w, height: 740 });
+    const lines = await page.evaluate(() => [...document.querySelectorAll('.pbtns .btn')].map(b => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size; }));
+    assert.deepEqual(lines, [1, 1], 'word buttons fit on one line at ' + w + 'px');
+  }
+  await click('pwho');
+  const leftOpen = (await st()).G.turn.left;
+  await wait(40000);
+  assert.equal(await screen(), 'p-word', 'word timer does not run out while "who guessed" is open');
+  assert.ok(Math.abs((await st()).G.turn.left - leftOpen) < 200, 'word timer is frozen while choosing');
+  await click('close');
+  await wait(1000);
+  assert.ok((await st()).G.turn.left < leftOpen - 800, 'word timer runs again after cancel');
+  await wait(31000);
+  assert.equal(await screen(), 'p-result', 'time still runs out after cancel');
+
   assert.deepEqual(errors, [], 'no console errors');
   await browser.close();
   console.log('✅ בדיקות הפנטומימה עברו');
