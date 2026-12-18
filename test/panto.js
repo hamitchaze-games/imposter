@@ -70,7 +70,8 @@ const SHOTS = process.env.SHOTS;
     out.poolDup = pool.length - new Set(pool.map(x => x.w)).size;
     out.adultOff = pool.filter(x => x.id === 'adult').length;
     out.adultOn = L.buildPool(fam.concat('adult'), window.CATEGORIES, window.PANTO_CATEGORIES).filter(x => x.id === 'adult').length;
-    out.long = window.PANTO_CATEGORIES.flatMap(c => c.words.filter(w => w.trim().split(/\s+/).length > 2));
+    // שמות רשמיים של סרטים וסדרות יכולים להיות ארוכים יותר (צעצוע של סיפור)
+    out.long = window.PANTO_CATEGORIES.flatMap(c => c.words.filter(w => w.trim().split(/\s+/).length > (c.id === 'shows' ? 4 : 2)));
     out.sizes = window.PANTO_CATEGORIES.map(c => c.words.length);
     // כשהמאגר נגמר: ממשיכים בלי לחזור על 20 המילים האחרונות
     const small = L.buildPool(['shows'], window.CATEGORIES, window.PANTO_CATEGORIES);
@@ -92,7 +93,7 @@ const SHOTS = process.env.SHOTS;
   assert.equal(logic.poolDup, 0, 'pool has no duplicates');
   assert.equal(logic.adultOff, 0, '18+ not in the pool unless chosen');
   assert.ok(logic.adultOn > 0, '18+ in the pool when chosen');
-  assert.deepEqual(logic.long, [], 'every pantomime word is at most two words');
+  assert.deepEqual(logic.long, [], 'every pantomime word is at most two words (official titles up to four)');
   logic.sizes.forEach(n => assert.ok(n >= 50, 'pantomime category has >= 50 words'));
   assert.ok(logic.smallUniq, 'whole pool used before any repeat');
   assert.equal(logic.repeatRecent, 0, 'reshuffle skips the last words shown');
