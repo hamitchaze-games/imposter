@@ -479,6 +479,57 @@ const SHOTS = process.env.SHOTS;
   await wait(31000);
   assert.equal(await screen(), 'p-result', 'time still runs out after cancel');
 
+  // רק מילים שאפשר להציג בלי לדבר
+  await fresh();
+  const flt = await page.evaluate(() => {
+    const L = window.PantoLogic, F = window.PANTO_FILTER;
+    const src = {};
+    window.PANTO_CATEGORIES.concat(window.CATEGORIES).forEach(c => { src[c.id] = c.words.map(w => String(w).split('|')[0].trim()); });
+    const gc = L.gameCats(window.PANTO_CATEGORIES, window.CATEGORIES, F);
+    const missing = [];
+    Object.keys(F.only).concat(Object.keys(F.skip)).forEach(k => (F.only[k] || []).concat(F.skip[k] || []).forEach(w => { if (!src[k] || !src[k].includes(w)) missing.push(k + ':' + w); }));
+    const leaked = [];
+    gc.forEach(c => c.words.forEach(w => {
+      if (F.only[c.id] && !F.only[c.id].includes(w)) leaked.push(w);
+      if (F.skip[c.id] && F.skip[c.id].includes(w)) leaked.push(w);
+    }));
+    return { missing, leaked, hidden: gc.filter(c => F.hide.includes(c.id)).map(c => c.id), small: gc.filter(c => c.words.length < 20).map(c => c.id + ':' + c.words.length) };
+  });
+  assert.deepEqual(flt.missing, [], 'every filtered word exists in its category');
+  assert.deepEqual(flt.leaked, [], 'no un-actable word reaches the game');
+  assert.deepEqual(flt.hidden, [], 'hidden categories are not offered');
+  assert.deepEqual(flt.small, [], 'every category keeps at least 20 words');
+  await wait(500);
+  if (await page.isVisible('#modal [data-a="pdiscard"]')) await click('pdiscard'); else await click('pgame');
+  await click('pset', 'all');
+  await addPlayers(['מ1', 'מ2', 'מ3']);
+  await click('pcats');
+  assert.equal(await page.locator('[data-a="pcat"][data-v="israel"]').count(), 0, 'no Israel places category in pantomime');
+  assert.ok(!(await page.textContent('#app')).includes('ישראל'));
+  const tileCount = await page.textContent('[data-a="pcat"][data-v="tech"] small');
+  assert.equal(tileCount, '23 מילים', 'tile shows the actable word count');
+  await click('pbegin');
+  const allSkip = await page.evaluate(() => { const F = window.PANTO_FILTER; return Object.values(F.skip).flat(); });
+  for (let k = 0; k < 6; k++) {
+    await click('pstart');
+    const w = (await st()).G.turn.cur.w;
+    assert.ok(!allSkip.includes(w), 'drawn word is actable: ' + w);
+    await wait(350);
+    await click('pnone');
+    await click('pnext');
+    if (await screen() === 'p-end') break;
+  }
+  // משחק שמור מגרסה קודמת עם קטגוריית ישראל בלבד: ממשיך בלי לקרוס
+  await page.evaluate(() => {
+    const g = JSON.parse(localStorage.getItem('hamitchaze.panto.game'));
+    g.cfg.cats = ['israel']; g.screen = 'p-next'; g.turn.cur = null; g.used = [];
+    localStorage.setItem('hamitchaze.panto.game', JSON.stringify(g));
+  });
+  await page.goto(URL);
+  await click('presume');
+  await click('pstart');
+  assert.ok((await st()).G.turn.cur.w, 'old game with a removed category still draws words');
+
   assert.deepEqual(errors, [], 'no console errors');
   await browser.close();
   console.log('✅ בדיקות הפנטומימה עברו');
