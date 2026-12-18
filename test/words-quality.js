@@ -21,7 +21,10 @@ const fail = (where, word, why) => errors.push(where + ' · "' + word + '" · ' 
 const MIN_WORDS = 50;          // מינימום מילים לקטגוריה של המתחזה
 const MIN_HINTS = 4;           // מינימום רמזים שונים לכל מילה
 const BAD_CHARS = /[?!.,;:"()\[\]{}…–—]/; // סימני שאלה/קריאה/פיסוק של משפט
-const HEB_ONLY = /^[\u05d0-\u05ea\u05be׳״' \-0-9]+$/; // עברית, גרש, מקף, ספרות (כביש 6)
+const HEB_ONLY = /^[\u05d0-\u05ea\u05be\u0591-\u05c7׳״' \-0-9]+$/; // עברית, ניקוד, גרש, מקף, ספרות (כביש 6)
+// ניקוד וטעמים (סַפָּר, צַבָּע, בִּצָּה): מותרים במילה, ומוסרים רק לצורך השוואה
+const NIQQUD = /[\u0591-\u05bd\u05bf-\u05c7]/g;
+function bare(w) { return String(w).replace(NIQQUD, ''); }
 
 // דפוסים שמסגירים משפט, פתגם, תיאור או "סיטואציה" במקום מושג
 const PHRASE_WORDS = [' של ', ' עם ', ' בלי ', ' כמו ', ' כי ', ' אבל ', ' אם ', ' או ', ' גם ', ' לא ', ' אין ', ' יש ', ' זה ', ' את ', ' על ', ' אל '];
@@ -37,7 +40,7 @@ const NEAR_OK = new Set(['ג׳יפ/גיף', 'גיף/ג׳יפ', 'פיל/פייל'
 function normSpaces(w) { return w.replace(/\s+/g, ' ').trim(); }
 // נרמול לזיהוי כמעט־כפילויות: גרש (׳ ' ’), אותיות סופיות, וו/יי כפולות, רווחים ומקפים
 function norm(w) {
-  return normSpaces(w)
+  return normSpaces(bare(w))
     .replace(/[׳'’`"״]/g, '')
     .replace(/[-־]/g, ' ')
     .replace(/ך/g, 'כ').replace(/ם/g, 'מ').replace(/ן/g, 'נ').replace(/ף/g, 'פ').replace(/ץ/g, 'צ')
@@ -99,8 +102,9 @@ CATS.forEach(c => {
       if (h !== h.trim() || /\s{2,}/.test(h)) fail(where, w, 'רווח מיותר ברמז "' + h + '"');
       if (normSpaces(h).split(' ').length > 3) fail(where, w, 'רמז ארוך: "' + h + '"');
       if (/\d/.test(h)) fail(where, w, 'ספרות ברמז "' + h + '"');
-      if (h === w || w.includes(h) || h.includes(w)) fail(where, w, 'הרמז "' + h + '" מסגיר את המילה');
-      if (inCat.has(h)) fail(where, w, 'הרמז "' + h + '" הוא מילה אחרת בקטגוריה');
+      const bw = bare(w), bh = bare(h);
+      if (bh === bw || bw.includes(bh) || bh.includes(bw)) fail(where, w, 'הרמז "' + h + '" מסגיר את המילה');
+      if (inCat.has(h) || c.words.some(o => bare(o) === bh)) fail(where, w, 'הרמז "' + h + '" הוא מילה אחרת בקטגוריה');
       if (h === c.name) fail(where, w, 'הרמז הוא שם הקטגוריה');
       if (BAD_CHARS.test(h.replace(/ט״ו|ת״א|תנ״ך|צה״ל|ממ״ד|ש״ג|מד״א/g, ''))) fail(where, w, 'פיסוק ברמז "' + h + '"');
     });
