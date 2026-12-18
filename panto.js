@@ -98,6 +98,18 @@
     var GAME_KEY = 'hamitchaze.panto.game';
     var PCATS = (window.PANTO_CATEGORIES || []).concat(window.CATEGORIES || []);
     var COLORS = ['#e2664f', '#6fb3a8', '#9db7e8', '#e3a92b', '#b99ad8', '#9cc97a'];
+    // שמות קלילים לקבוצות: מוגרלים לבד, אפשר להגריל אחר בלחיצה על הקובייה או לכתוב שם משלכם
+    var TEAM_NAMES = [
+      'הפלאפלים', 'הקרמבואים', 'החומוסים', 'הבמבות', 'הג׳חנונים', 'השניצלים', 'הסופגניות', 'האבטיחים',
+      'הבורקסים', 'הפופקורנים', 'המלפפונים', 'הפיתות', 'הטוסטים', 'הקרטיבים', 'השוקו בשקית', 'הרוטב החריף',
+      'הפינגווינים', 'הקיפודים', 'העצלנים', 'החתולים העייפים', 'הצבים המהירים', 'הגמלים', 'הלמות', 'התרנגולות',
+      'הצפרדעים', 'הקופים', 'הברווזים', 'הדינוזאורים', 'הג׳ירפות', 'הנמלים', 'הדובונים', 'הקקטוסים',
+      'הנינג׳ות', 'הכפכפים', 'הכריות', 'הגרביים', 'הפיג׳מות', 'הבלונים', 'המטאטאים', 'הסנדלים'
+    ];
+    function randomTeamName() {
+      var free = TEAM_NAMES.filter(function (n) { return P.teamNames.indexOf(n) === -1; });
+      return free[Math.floor(Math.random() * free.length)] || TEAM_NAMES[0];
+    }
     var MAX_PLAYERS = 20, NAME_MAX = 14;
     var TURN_TIMES = [30, 45, 60, 90, 120], WORD_TIMES = [0, 30, 60, 90];
     var TURN_SCREENS = ['p-next', 'p-count', 'p-play', 'p-review', 'p-word', 'p-result'];
@@ -192,7 +204,7 @@
         });
         P.teams = t;
       }
-      for (var k = 0; k < P.teamCount; k++) if (!P.teamNames[k] || !String(P.teamNames[k]).trim()) P.teamNames[k] = 'קבוצה ' + (k + 1);
+      for (var k = 0; k < P.teamCount; k++) if (!P.teamNames[k] || !String(P.teamNames[k]).trim()) P.teamNames[k] = randomTeamName();
       P.teamNames = P.teamNames.slice(0, 6);
     }
     function setupProblem() {
@@ -399,9 +411,10 @@
       if (P.mode === 'teams') {
         teams = '<div class="panel">' +
           api.setting('people', 'מספר קבוצות', 'עד ' + maxTeams() + ' לפי מספר השחקנים', pstep('teams', P.teamCount, P.teamCount <= 2, P.teamCount >= maxTeams())) +
-          '<div class="teams-head"><p class="hint">לחצו על שחקן כדי להעביר אותו לקבוצה הבאה</p><button class="btn secondary small" data-a="pshuffle">ערבבו</button></div>' +
+          '<div class="teams-head"><p class="hint">לחצו על שחקן כדי להעביר אותו לקבוצה הבאה. את השם אפשר לכתוב לבד, או ללחוץ על הקובייה לשם אחר.</p><button class="btn secondary small" data-a="pshuffle">ערבבו</button></div>' +
           '<div class="teams">' + P.teams.map(function (t, k) {
-            return '<div class="team" style="--team:' + COLORS[k] + '"><input type="text" class="tname" data-tn="' + k + '" maxlength="16" value="' + esc(P.teamNames[k]) + '" aria-label="שם הקבוצה" autocomplete="off">' +
+            return '<div class="team" style="--team:' + COLORS[k] + '"><div class="thead"><input type="text" class="tname" data-tn="' + k + '" maxlength="16" value="' + esc(P.teamNames[k]) + '" aria-label="שם הקבוצה" autocomplete="off">' +
+              '<button class="tdice" data-a="prename" data-v="' + k + '" aria-label="שם אקראי">' + icon('dice') + '</button></div>' +
               '<div class="members">' + (t.length ? t.map(function (m) { return '<button class="member" data-a="pmove" data-v="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') : '<span class="hint">אין שחקנים</span>') + '</div></div>';
           }).join('') + '</div></div>';
       }
@@ -654,6 +667,12 @@
         if (P.mode === 'teams') syncTeams();
         rerenderSetup();
       },
+      prename: function (v) {
+        var k = +v;
+        if (k < 0 || k >= P.teamCount) return;
+        P.teamNames[k] = randomTeamName();
+        rerenderSetup();
+      },
       pshuffle: function () { syncTeams(true); rerenderSetup(); },
       pmove: function (v) {
         var from = -1;
@@ -688,7 +707,7 @@
           target: teams ? P.targetT : P.targetA, perfPoint: P.perfPoint, cats: P.cats.slice()
         };
         var units = teams
-          ? P.teams.map(function (m, k) { return { name: String(P.teamNames[k] || '').trim() || 'קבוצה ' + (k + 1), color: COLORS[k], members: m.slice() }; })
+          ? P.teams.map(function (m, k) { return { name: String(P.teamNames[k] || '').trim() || randomTeamName(), color: COLORS[k], members: m.slice() }; })
           : P.players.map(function (p) { return { name: p }; });
         newGame(cfg, units);
         pgo('p-next');
@@ -791,7 +810,7 @@
     });
     app.addEventListener('focusout', function (e) {
       var k = e.target.dataset.tn;
-      if (k !== undefined && !String(P.teamNames[+k] || '').trim()) { P.teamNames[+k] = 'קבוצה ' + (+k + 1); e.target.value = P.teamNames[+k]; saveSetup(); }
+      if (k !== undefined && !String(P.teamNames[+k] || '').trim()) { P.teamNames[+k] = randomTeamName(); e.target.value = P.teamNames[+k]; saveSetup(); }
     });
 
     loadSetup();

@@ -136,6 +136,18 @@ const SHOTS = process.env.SHOTS;
   await click('pshuffle');
   s = await st();
   assert.deepEqual(s.P.teams.map(t => t.length), [2, 2], 'shuffle rebalances');
+  // שמות אקראיים לקבוצות, הגרלה מחדש בקובייה, וגם שם שכותבים לבד
+  s = await st();
+  assert.ok(s.P.teamNames.slice(0, 2).every(n => n && !n.startsWith('קבוצה')), 'teams get random funny names');
+  assert.notEqual(s.P.teamNames[0], s.P.teamNames[1], 'team names differ');
+  const oldName = s.P.teamNames[1];
+  await click('prename', 1);
+  s = await st();
+  assert.ok(s.P.teamNames[1] !== oldName && s.P.teamNames[1] !== s.P.teamNames[0], 'dice draws another name');
+  assert.equal(await page.inputValue('[data-tn="1"]'), s.P.teamNames[1]);
+  await page.fill('[data-tn="0"]', '');
+  await page.click('[data-tn="1"]');
+  assert.ok((await page.inputValue('[data-tn="0"]')).length > 0, 'an emptied name gets a random one');
   await page.fill('[data-tn="0"]', 'הנמרים');
   await click('pset', 30);
   await page.click('[data-k="rounds"][data-v="-1"]'); // 3 -> 2 סבבים

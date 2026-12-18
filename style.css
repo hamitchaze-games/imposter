@@ -486,3 +486,7 @@ body[data-screen="p-play"] .btn.secondary, body[data-screen="p-word"] .btn.secon
 }
 .pbtns.even .btn.good { flex: 1; }
 body[data-screen^="p-"] .result-banner { width: 100%; }
+.team .thead { display: flex; align-items: center; background: var(--team); border-bottom: 2px solid var(--ink); }
+.team .thead .tname { flex: 1; min-width: 0; border-bottom: 0; }
+.tdice { width: 44px; height: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.tdice .ic { width: 26px; height: 26px; --tint: #fff3d6; }
