@@ -96,7 +96,8 @@
     var S = api.S, V = api.V, A = api.A, Snd = api.Snd, esc = api.esc, modal = api.modal, app = api.app;
     var SET_KEY = 'hamitchaze.panto';
     var GAME_KEY = 'hamitchaze.panto.game';
-    var PCATS = (window.PANTO_CATEGORIES || []).concat(window.CATEGORIES || []);
+    // לפנטו יש רשימת מילים משלו, שכולן נוחות להצגה בלי מילים (לא המילים של המתחזה)
+    var PCATS = window.PANTO_CATEGORIES || [];
     var COLORS = ['#e2664f', '#6fb3a8', '#9db7e8', '#e3a92b', '#b99ad8', '#9cc97a'];
     // שמות קלילים לקבוצות: מוגרלים לבד, אפשר להגריל אחר בלחיצה על הקובייה או לכתוב שם משלכם
     var TEAM_NAMES = [
@@ -134,10 +135,12 @@
         P.players = (S.players || []).map(function (p) { return String(p).trim().slice(0, NAME_MAX); })
           .filter(function (p) { var k = p.toLowerCase(); if (!p || seen[k]) return false; seen[k] = 1; return true; })
           .slice(0, MAX_PLAYERS);
+        P.askNames = api.newLaunch && P.players.length > 0;
         return;
       }
       if (d.mode === 'teams' || d.mode === 'all') P.mode = d.mode;
       if (Array.isArray(d.players)) P.players = d.players.map(String).slice(0, MAX_PLAYERS);
+      P.askNames = api.newLaunch && P.players.length > 0;
       if (d.teamCount >= 2 && d.teamCount <= 6) P.teamCount = d.teamCount | 0;
       if (Array.isArray(d.teams)) P.teams = d.teams;
       if (Array.isArray(d.teamNames)) P.teamNames = d.teamNames.map(String);
@@ -150,6 +153,7 @@
       if (typeof d.perfPoint === 'boolean') P.perfPoint = d.perfPoint;
       if (Array.isArray(d.cats)) {
         P.cats = d.cats.filter(function (id) { return PCATS.some(function (c) { return c.id === id; }); });
+        if (!P.cats.length) P.cats = famCats();
         var seenC = Array.isArray(d.seenCats) ? d.seenCats : [];
         PCATS.forEach(function (c) { if (!c.adult && seenC.indexOf(c.id) === -1 && P.cats.indexOf(c.id) === -1) P.cats.push(c.id); });
       }
@@ -218,7 +222,7 @@
     var poolCache = { key: '', pool: [] };
     function pool() {
       var key = G.cfg.cats.join(',');
-      if (poolCache.key !== key) poolCache = { key: key, pool: L.buildPool(G.cfg.cats, window.CATEGORIES, window.PANTO_CATEGORIES) };
+      if (poolCache.key !== key) poolCache = { key: key, pool: L.buildPool(G.cfg.cats, [], PCATS) };
       return poolCache.pool;
     }
     function drawWord() {
@@ -402,6 +406,9 @@
     function target() { return P.mode === 'teams' ? P.targetT : P.targetA; }
 
     V['p-setup'] = function () {
+      if (P.askNames) {
+        return '<section class="screen panto-setup">' + topbar('phub', NAME) + api.sameNamesCard(P.players, 'psame', 'pnew') + '</section>';
+      }
       if (P.mode === 'teams') syncTeams();
       var n = P.players.length, prob = setupProblem();
       var chips = P.players.map(function (p, i) {
@@ -427,7 +434,8 @@
       return '<section class="screen panto-setup">' +
         topbar('phub', NAME, '<button class="icon-btn" data-a="prules" aria-label="איך משחקים">?</button>') +
         seg('mode', [['teams', 'קבוצות'], ['all', 'כולם נגד כולם']], P.mode) +
-        '<div class="panel"><h3>שחקנים <span class="count">' + n + '</span></h3>' +
+        '<div class="panel"><div class="players-head"><h3>שחקנים <span class="count">' + n + '</span></h3>' +
+        (n ? '<button class="link" data-a="paskclear">ניקוי כל השמות</button>' : '') + '</div>' +
         '<div class="chips">' + (chips || '<span class="hint">עוד אין שחקנים</span>') + '</div>' +
         '<div class="add-row"><input type="text" id="pname" maxlength="' + NAME_MAX + '" placeholder="שם של שחקן" autocomplete="off" enterkeyhint="done"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' +
         '<button class="btn small" data-a="padd"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספה</button></div></div>' +
@@ -450,7 +458,7 @@
       var tiles = PCATS.map(function (c) {
         var on = P.cats.indexOf(c.id) !== -1;
         return '<button class="cat' + (on ? ' on' : '') + (c.adult ? ' adult' : '') + '" data-a="pcat" data-v="' + c.id + '" aria-pressed="' + on + '">' +
-          icon(c.id) + (c.adult ? '<i class="plus18">18+</i>' : '') + '<span>' + esc(c.name) + '</span><small>' + c.words.length + ' מילים</small></button>';
+          icon(c.icon || c.id) + (c.adult ? '<i class="plus18">18+</i>' : '') + '<span>' + esc(c.name) + '</span><small>' + c.words.length + ' מילים</small></button>';
       }).join('');
       return '<section class="screen">' +
         topbar('psetup', 'קטגוריות', '<button class="icon-btn" data-a="pallcats">' + (all ? 'נקה הכול' : 'בחר הכול') + '</button>') +
@@ -673,6 +681,14 @@
         P.teamNames[k] = randomTeamName();
         rerenderSetup();
       },
+      psame: function () { P.askNames = false; api.render(); },
+      pnew: function () { P.askNames = false; P.players = []; P.teams = null; P.teamNames = []; rerenderSetup(); },
+      paskclear: function () { api.askClear('pclear'); },
+      pclear: function () {
+        A.close();
+        P.players = []; P.teams = null; P.teamNames = []; P.error = '';
+        rerenderSetup();
+      },
       pshuffle: function () { syncTeams(true); rerenderSetup(); },
       pmove: function (v) {
         var from = -1;
@@ -701,6 +717,7 @@
         var prob = setupProblem();
         if (prob) { P.error = ''; return pgo('p-setup'); }
         saveSetup();
+        P.askNames = false;
         var teams = P.mode === 'teams';
         var cfg = {
           mode: P.mode, turnSec: P.turnSec, wordSec: P.wordSec, len: P.len, rounds: P.rounds,
@@ -791,7 +808,7 @@
         pgo('p-next');
       },
       presume: function () {
-        pending = null; A.close();
+        pending = null; A.close(); P.askNames = false;
         if (!G) return;
         pgo(G.screen);
         if (timed()) startClock();

@@ -58,8 +58,8 @@ const SHOTS = process.env.SHOTS;
       if (t2.some(t => t !== 4) || s2.some((p, i) => i && s2[i - 1] === p)) out.allFail.push({ t2, s2 });
     }
     // מאגר המילים
-    const fam = window.PANTO_CATEGORIES.concat(window.CATEGORIES).filter(c => !c.adult).map(c => c.id);
-    const pool = L.buildPool(fam, window.CATEGORIES, window.PANTO_CATEGORIES);
+    const fam = window.PANTO_CATEGORIES.filter(c => !c.adult).map(c => c.id);
+    const pool = L.buildPool(fam, [], window.PANTO_CATEGORIES);
     let used = [];
     const shown = [];
     for (let i = 0; i < 300; i++) { const r = L.draw(pool, used); used = r.used; shown.push(r.item.w); }
@@ -68,8 +68,11 @@ const SHOTS = process.env.SHOTS;
     const hints = new Set(window.CATEGORIES.flatMap(c => Object.values(c.hintsAll).flat()));
     out.hintOnly = shown.filter(w => hints.has(w) && !window.CATEGORIES.some(c => c.words.includes(w)) && !window.PANTO_CATEGORIES.some(c => c.words.includes(w))).length;
     out.poolDup = pool.length - new Set(pool.map(x => x.w)).size;
-    out.adultOff = pool.filter(x => x.id === 'adult').length;
-    out.adultOn = L.buildPool(fam.concat('adult'), window.CATEGORIES, window.PANTO_CATEGORIES).filter(x => x.id === 'adult').length;
+    out.adultOff = pool.filter(x => x.id === 'p-adult').length;
+    out.adultOn = L.buildPool(fam.concat('p-adult'), [], window.PANTO_CATEGORIES).filter(x => x.id === 'p-adult').length;
+    out.imposterWords = pool.filter(x => window.CATEGORIES.some(c => c.id === x.id)).length;
+    const allP = window.PANTO_CATEGORIES.flatMap(c => c.words);
+    out.crossDup = allP.filter((w, i) => allP.indexOf(w) !== i);
     out.long = window.PANTO_CATEGORIES.flatMap(c => c.words.filter(w => w.trim().split(/\s+/).length > 2));
     out.sizes = window.PANTO_CATEGORIES.map(c => c.words.length);
     // כשהמאגר נגמר: ממשיכים בלי לחזור על 20 המילים האחרונות
@@ -92,6 +95,8 @@ const SHOTS = process.env.SHOTS;
   assert.equal(logic.poolDup, 0, 'pool has no duplicates');
   assert.equal(logic.adultOff, 0, '18+ not in the pool unless chosen');
   assert.ok(logic.adultOn > 0, '18+ in the pool when chosen');
+  assert.equal(logic.imposterWords, 0, 'pantomime uses only its own actable words');
+  assert.deepEqual(logic.crossDup, [], 'no pantomime word in two categories');
   assert.deepEqual(logic.long, [], 'every pantomime word is at most two words');
   logic.sizes.forEach(n => assert.ok(n >= 50, 'pantomime category has >= 50 words'));
   assert.ok(logic.smallUniq, 'whole pool used before any repeat');
@@ -158,12 +163,13 @@ const SHOTS = process.env.SHOTS;
   await click('pcats');
   assert.equal(await screen(), 'p-cats');
   s = await st();
-  assert.ok(!s.P.cats.includes('adult') && s.P.cats.includes('actions') && s.P.cats.includes('shows') && s.P.cats.includes('food'), 'all but 18+ by default');
+  assert.ok(!s.P.cats.includes('p-adult') && s.P.cats.includes('actions') && s.P.cats.includes('shows') && s.P.cats.includes('p-animals'), 'all but 18+ by default');
+  assert.equal(await page.locator('[data-a="pcat"][data-v="food"]').count(), 0, 'imposter categories are not offered');
   assert.deepEqual((await page.$$eval('[data-a="pcat"]', b => b.slice(0, 2).map(x => x.dataset.v))), ['actions', 'shows'], 'new categories first');
   await click('pallcats');
   assert.ok(await page.isDisabled('[data-a="pbegin"]'), 'no categories = cannot start');
   await click('pallcats');
-  assert.ok(!(await st()).P.cats.includes('adult'), 'select all skips 18+');
+  assert.ok(!(await st()).P.cats.includes('p-adult'), 'select all skips 18+');
   assert.ok(!(await page.evaluate(() => window.__game.cats)).includes('actions'), 'imposter categories kept apart');
   await fits('cats');
   await click('pbegin');
@@ -369,7 +375,39 @@ const SHOTS = process.env.SHOTS;
   await click('phub');
   assert.equal(await screen(), 'hub');
 
-  // ---------- 5. מסך קטן ----------
+  // ---------- 5. פתיחה חדשה של האפליקציה: לשחק עם אותם שחקנים? ----------
+  await fresh();
+  await click('pgame');
+  await addPlayers(['שירה', 'טל', 'רון', 'מאיה']);
+  await page.reload();
+  await click('pgame');
+  assert.equal(await page.locator('[data-a="psame"]').count(), 0, 'a reload does not ask again');
+  const tab2 = await ctx.newPage();
+  await tab2.goto(URL);
+  await tab2.click('[data-a="pgame"]');
+  assert.ok(await tab2.isVisible('[data-a="psame"]'), 'reopening the app asks about the same players');
+  assert.ok((await tab2.textContent('.same-names')).includes('מאיה'));
+  if (SHOTS) await tab2.screenshot({ path: path.join(SHOTS, 'p-same-names.png') });
+  await tab2.click('[data-a="psame"]');
+  assert.equal(await tab2.locator('.chip').count(), 4, 'same players kept');
+  await tab2.close();
+  const tab3 = await ctx.newPage();
+  await tab3.goto(URL);
+  await tab3.click('[data-a="pgame"]');
+  await tab3.click('[data-a="pnew"]');
+  assert.deepEqual(await tab3.evaluate(() => window.__panto().P.players), [], 'new players = empty list');
+  await tab3.close();
+  await page.reload();
+  await click('pgame');
+  await addPlayers(['א1', 'ב1', 'ג1']);
+  await click('paskclear');
+  await click('close');
+  assert.equal((await st()).P.players.length, 3, 'cancel keeps the names');
+  await click('paskclear');
+  await click('pclear');
+  assert.deepEqual((await st()).P.players, [], 'clear removes all names');
+
+  // ---------- 6. מסך קטן ----------
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto(URL);
   await fits('hub-360');

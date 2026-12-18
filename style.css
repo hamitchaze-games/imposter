@@ -490,3 +490,7 @@ body[data-screen^="p-"] .result-banner { width: 100%; }
 .team .thead .tname { flex: 1; min-width: 0; border-bottom: 0; }
 .tdice { width: 44px; height: 44px; flex-shrink: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; display: grid; place-items: center; }
 .tdice .ic { width: 26px; height: 26px; --tint: #fff3d6; }
+.clear-names { display: block; margin: 8px auto 0; font-size: .9rem; color: var(--soft); min-height: 44px; }
+.players-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.players-head .link { font-size: .9rem; color: var(--soft); min-height: 44px; }
+.same-names .chips { margin: 10px 0 16px; }
