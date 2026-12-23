@@ -135,7 +135,6 @@
       cats: famCats(), seenCats: PCATS.map(function (c) { return c.id; }), used: [], error: ''
     };
     var G = null; // המשחק עצמו
-    var pending = null; // משחק שלא הסתיים ומחכה לתשובה "להמשיך?"
 
     function loadSetup() {
       var d = null;
@@ -208,7 +207,7 @@
       if (g.screen === 'p-count') { g.screen = 'p-next'; g.turn.cur = null; }
       if (g.screen === 'p-play' || (g.screen === 'p-word' && g.cfg.wordSec)) g.turn.paused = true;
       G = g;
-      if (keep) { S.screen = g.screen; } else { pending = true; }
+      if (keep) S.screen = g.screen; // אחרת המשחק מחכה, ושואלים עליו רק כשלוחצים על הכרטיס של פנטו
     }
 
     // ---------- קבוצות ----------
@@ -831,12 +830,12 @@
         pgo('p-next');
       },
       presume: function () {
-        pending = null; A.close();
+        A.close();
         if (!G) return;
         pgo(G.screen);
         if (timed()) startClock();
       },
-      pdiscard: function () { pending = null; G = null; saveGame(); A.close(); P.error = ''; pgo('p-setup'); }
+      pdiscard: function () { G = null; saveGame(); A.close(); P.error = ''; pgo('p-setup'); }
     };
     Object.keys(PA).forEach(function (k) { A[k] = PA[k]; });
 
@@ -857,10 +856,7 @@
     return {
       quiet: ['pok', 'pskip', 'pstart', 'pguess', 'pnone'],
       load: loadGame,
-      pending: function () { return !!pending; },
-      ask: function () { sheet(resumeSheet()); },
-      later: function () { pending = null; }, // לא שואלים עכשיו; המשחק נשמר ומוצע שוב בכניסה לפנטו
-      hasGame: function () { return !!(G && !G.over); },
+      playing: function () { return !!(G && !G.over) && TURN_SCREENS.indexOf(S.screen) !== -1; },
       onShow: function () { if (timed()) startClock(); },
       state: function () { return { P: P, G: G }; }
     };

@@ -106,6 +106,7 @@ const SHOTS = process.env.SHOTS;
   await fits('hub');
   await click('go', 'setup');
   assert.equal(await screen(), 'setup', 'imposter card opens the imposter setup directly');
+  await wait(350);
   await click('go', 'hub');
   assert.equal(await screen(), 'hub', 'back to the picker');
 
@@ -253,48 +254,78 @@ const SHOTS = process.env.SHOTS;
   await wait(4200);
   s = await st();
   const wordMid = s.G.turn.cur.w, leftMid = s.G.turn.left;
+  const scoresMid = s.G.scores, wordsMid = s.G.turn.words;
+  // המשחק השמור חזר בדיוק כמו שהיה
+  const sameGame = async () => {
+    s = await st();
+    assert.equal(await screen(), 'p-play');
+    assert.equal(s.G.turn.paused, true, 'comes back paused');
+    assert.equal(s.G.turn.cur.w, wordMid, 'same word');
+    assert.equal(Math.ceil(s.G.turn.left / 1000), Math.ceil(leftMid / 1000), 'same remaining time');
+    assert.deepEqual(s.G.scores, scoresMid, 'same scores');
+    assert.deepEqual(s.G.turn.words, wordsMid, 'same words already guessed in this turn');
+    assert.equal(await page.locator('#pword').count(), 0, 'word hidden while paused');
+  };
+  const onPicker = async why => {
+    assert.equal(await screen(), 'hub', 'opens on the picker: ' + why);
+    assert.ok(await page.isHidden('#modal'), 'no question on the picker: ' + why);
+    assert.equal((await st()).G.turn.cur.w, wordMid, 'pantomime game is still saved: ' + why);
+  };
+  // כפתור העדכון האמיתי: מפעילים את הסרגל כאילו ירדה גרסה חדשה
+  const update = async () => {
+    await page.evaluate(() => window.__showUpdate());
+    await Promise.all([page.waitForNavigation(), page.click('#update button')]);
+  };
+  // פתיחה עם משחק פנטו שמור: בחירת משחק בלי שאלה, והמתחזה נפתח ישר
   await page.reload();
-  assert.equal(await screen(), 'hub');
-  assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'resume prompt for pantomime');
-  await page.keyboard.press('Escape');
-  assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'prompt needs an answer');
-  await click('presume');
-  s = await st();
-  assert.equal(await screen(), 'p-play');
-  assert.equal(s.G.turn.paused, true, 'comes back paused');
-  assert.equal(s.G.turn.cur.w, wordMid, 'same word');
-  assert.equal(Math.ceil(s.G.turn.left / 1000), Math.ceil(leftMid / 1000), 'same remaining time');
-  assert.equal(await page.locator('#pword').count(), 0, 'word hidden while paused');
-  await click('ppause');
-  assert.equal(await page.textContent('#pword'), wordMid);
-  // סיבוב מתחזה ומשחק פנטו פתוחים יחד: התחלה מחדש במתחזה מגיעה ישר להגדרות שלו, ומשחק הפנטו נשאר שמור
-  await page.evaluate(() => {
-    const d = JSON.parse(localStorage.getItem('hamitchaze.v1'));
-    d.screen = 'ready'; d.round = { word: 'פיצה', hint: '', hints: {}, cat: { id: 'food', name: 'אוכל' }, imps: [0], turn: 3, starter: 0 };
-    window.__both = JSON.stringify(d);
-    window.addEventListener('pagehide', () => localStorage.setItem('hamitchaze.v1', window.__both));
-  });
-  await page.reload();
-  await click('discard');
-  assert.equal(await screen(), 'setup', 'starting the imposter over opens its setup');
-  assert.ok(await page.isHidden('#modal'), 'no pantomime prompt over the imposter setup');
-  await click('rules');
-  await page.keyboard.press('Escape');
-  assert.ok(await page.isHidden('#modal'), 'sheets close normally while a pantomime game waits');
-  // עדכון גרסה באמצע סיבוב מתחזה: ממשיכים אותו בלי שאלה על הפנטו מעליו
+  await onPicker('launch');
+  await page.locator('.game-card').nth(0).click();
+  await wait(350);
+  assert.equal(await screen(), 'setup', 'imposter card opens its setup with a saved pantomime game');
+  assert.ok(await page.isHidden('#modal'), 'no pantomime question over the imposter setup');
+  // עדכון מהגדרות המתחזה וממסך בחירת המשחק: אף פעם לא נכנסים לפנטו
+  await update();
+  await onPicker('update from the imposter setup');
+  await update();
+  await onPicker('update from the picker');
+  // עדכון באמצע סיבוב מתחזה: ממשיכים אותו, בלי שאלה מעליו
+  await click('go', 'setup');
+  await wait(350);
+  await click('go', 'cats');
+  await update();
+  await onPicker('update from the imposter categories');
+  await click('go', 'setup');
+  await wait(350);
   await click('go', 'cats');
   await click('start');
-  await page.evaluate(() => sessionStorage.setItem('hamitchaze.keep', '1'));
-  await page.reload();
+  await update();
   assert.equal(await screen(), 'reveal', 'update keeps the imposter round');
-  assert.ok(await page.isHidden('#modal'), 'no pantomime prompt over an imposter round');
+  assert.ok(await page.isHidden('#modal'), 'no pantomime question over an imposter round');
+  // שני המשחקים פתוחים: שואלים רק על המתחזה, והתחלה מחדש מגיעה ישר להגדרות שלו
   await page.reload();
+  assert.equal(await page.locator('#modal [data-a="presume"]').count(), 0, 'only the imposter question on launch');
   await click('discard');
+  await wait(350);
+  assert.equal(await screen(), 'setup', 'starting the imposter over opens its setup');
+  assert.ok(await page.isHidden('#modal'), 'no pantomime question after starting over');
   await click('go', 'hub');
+  await onPicker('back from the imposter');
+  // הכרטיס של פנטו שואל, גם שוב אחרי שסגרו בלי לענות, וההמשך מחזיר את אותו מצב
   await click('pgame');
+  assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'resume prompt for pantomime');
+  assert.ok(await page.isVisible('#modal [data-a="pdiscard"]'), 'start over offered too');
+  await page.keyboard.press('Escape');
+  await onPicker('question closed without an answer');
+  await click('pgame');
+  assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'still asked until answered');
   await click('presume');
-  assert.equal((await st()).G.turn.cur.w, wordMid, 'pantomime game is still saved');
+  await sameGame();
+  // עדכון מתוך משחק פנטו חוזר אליו
+  await update();
+  await sameGame();
+  assert.ok(await page.isHidden('#modal'), 'no question after an update inside the game');
   await click('ppause');
+  assert.equal(await page.textContent('#pword'), wordMid);
   // יציאה לבחירת משחק וחזרה: שואלים אם להמשיך
   await wait(30000);
   await click('pconfirm');
@@ -433,6 +464,7 @@ const SHOTS = process.env.SHOTS;
   // מילים לא חוזרות גם במשחק חדש אחרי מסך ההגדרות
   const usedBefore = (await st()).G.used.slice();
   await page.goto(URL);
+  await click('pgame');
   await click('pdiscard'); // מתחילים משחק חדש במקום להמשיך
   await click('pcats');
   await click('pbegin');
@@ -440,6 +472,7 @@ const SHOTS = process.env.SHOTS;
   assert.ok(usedBefore.length > 0 && usedBefore.every(w => usedAfter.includes(w)), 'new game remembers words already shown');
   // יוצאים מהאפליקציה באמצע הספירה לאחור: התור לא מתחיל בלי אף אחד
   await fresh();
+  await click('pgame');
   await click('pdiscard'); // המשחק הקודם עדיין שמור (נשמר ביציאה מהדף), מתחילים חדש
   await click('pset', 'teams');
   await addPlayers(['א1', 'ב1', 'ג1', 'ד1']);
@@ -459,6 +492,7 @@ const SHOTS = process.env.SHOTS;
 
   // משחק עד נקודות: נגמר רק בסוף סבב שלם, גם אם קבוצה הגיעה ליעד בתור הראשון
   await fresh();
+  await click('pgame');
   await click('pdiscard');
   await click('pset', 'teams');
   await addPlayers(['ק1', 'ק2', 'ק3', 'ק4', 'ק5', 'ק6']);
@@ -529,7 +563,8 @@ const SHOTS = process.env.SHOTS;
   assert.deepEqual(flt.hidden, [], 'hidden categories are not offered');
   assert.deepEqual(flt.small, [], 'every category keeps at least 20 words');
   await wait(500);
-  if (await page.isVisible('#modal [data-a="pdiscard"]')) await click('pdiscard'); else await click('pgame');
+  await click('pgame');
+  if (await page.isVisible('#modal [data-a="pdiscard"]')) await click('pdiscard');
   await click('pset', 'all');
   await addPlayers(['מ1', 'מ2', 'מ3']);
   await click('pcats');
@@ -555,6 +590,7 @@ const SHOTS = process.env.SHOTS;
     localStorage.setItem('hamitchaze.panto.game', JSON.stringify(g));
   });
   await page.goto(URL);
+  await click('pgame');
   await click('presume');
   await click('pstart');
   assert.ok((await st()).G.turn.cur.w, 'old game with a removed category still draws words');

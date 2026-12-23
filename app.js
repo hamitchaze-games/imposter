@@ -31,8 +31,8 @@
   };
 
   // אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים מאותו מקום בלי לשאול
-  var KEEP = false;
-  try { KEEP = sessionStorage.getItem(KEEP_KEY) === '1'; sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
+  var KEEP = null; // 'panto' אם העדכון נלחץ בתוך משחק פנטו, '1' מכל מקום אחר
+  try { KEEP = sessionStorage.getItem(KEEP_KEY); sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
 
   // ---------- אחסון ----------
   function load() {
@@ -238,7 +238,9 @@
   }
 
   // ---------- מסכים ----------
+  var landAt = 0; // מתי נכנסו למסך השחקנים מבחירת המשחק
   function go(screen) {
+    if (screen === 'setup' && S.screen === 'hub') landAt = Date.now();
     S.screen = screen;
     save();
     if (screen !== 'discuss') stopTimer();
@@ -320,7 +322,7 @@
 
   function resumeSheet() {
     return '<div class="sheet" role="dialog" aria-modal="true" aria-label="סיבוב שלא הסתיים">' +
-      '<h2>יש סיבוב שלא הסתיים</h2><p class="sub">להמשיך מאיפה שעצרתם, או להתחיל משחק חדש?</p>' +
+      '<h2>יש סיבוב של המתחזה שלא הסתיים</h2><p class="sub">להמשיך מאיפה שעצרתם, או להתחיל משחק חדש?</p>' +
       '<button class="btn" data-a="resume">המשך את הסיבוב</button>' +
       '<button class="btn secondary" data-a="discard">התחלה מחדש</button></div>';
   }
@@ -338,7 +340,7 @@
     try { last = localStorage.getItem(VER_KEY); } catch (e) { return; }
     if (last === VERSION) return;
     if (last || returning) {
-      if (S.screen !== 'hub' || S.resume || (Panto && Panto.pending())) return; // נציג בפעם הבאה שפותחים במסך הבית
+      if (S.screen !== 'hub' || S.resume) return; // נציג בפעם הבאה שפותחים במסך הבית
       modal.innerHTML = newsSheet(); modal.hidden = false;
     }
     try { localStorage.setItem(VER_KEY, VERSION); } catch (e) {}
@@ -576,7 +578,6 @@
     resume: function () {
       var rs = S.resume; S.resume = null;
       modal.hidden = true; modal.innerHTML = '';
-      if (Panto) Panto.later();
       if (!rs) return;
       S.round = rs.round; S.screen = rs.screen;
       render();
@@ -584,7 +585,6 @@
     },
     discard: function () {
       S.resume = null; A.close();
-      if (Panto) Panto.later(); // משחק פנטו שלא הסתיים נשאר שמור, ושואלים עליו כשנכנסים לפנטו
       go('setup');
     },
     add: function () {
@@ -654,8 +654,9 @@
   };
 
   var QUIET = ['show', 'next', 'begin', 'revealyes']; // לפעולות האלה יש צליל משלהן
-  function mustAnswer() { return !!S.resume || !!(Panto && Panto.pending()); }
+  function mustAnswer() { return !!S.resume; }
   document.addEventListener('click', function (e) {
+    if (Date.now() - landAt < TAP_GAP) return; // לחיצה כפולה על הכרטיס לא תלחץ על מה שמתחת לאצבע במסך השחקנים
     if (e.target === modal) return mustAnswer() ? null : A.close();
     var el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
@@ -696,7 +697,7 @@
     bar.id = 'update';
     bar.setAttribute('role', 'status');
     bar.innerHTML = '<span>יש גרסה חדשה של המשחק</span><button type="button">עדכון</button>';
-    bar.querySelector('button').addEventListener('click', function () { save(); try { sessionStorage.setItem(KEEP_KEY, '1'); } catch (e) {} location.reload(); });
+    bar.querySelector('button').addEventListener('click', function () { save(); try { sessionStorage.setItem(KEEP_KEY, Panto && Panto.playing() ? 'panto' : '1'); } catch (e) {} location.reload(); });
     document.body.appendChild(bar);
   }
 
@@ -710,12 +711,12 @@
 
   var returning = false;
   try { returning = !!localStorage.getItem('hamitchaze.v1') || !!localStorage.getItem('hamitchaze.panto'); } catch (e) {}
-  if (Panto) Panto.load(KEEP && !S.round);
-  if (Panto && S.round) Panto.later(); // ממשיכים סיבוב אחרי עדכון: לא שואלים מעליו על משחק פנטו שמור
+  if (Panto) Panto.load(KEEP === 'panto' && !S.round);
   render();
-  if (S.resume) askResume(); else if (Panto && Panto.pending()) Panto.ask(); else whatsNew(returning);
+  if (S.resume) askResume(); else whatsNew(returning);
   if (S.screen === 'discuss') runTimer();
   if (Panto) Panto.onShow();
   window.__game = S; // לבדיקות
+  window.__showUpdate = showUpdate;
   window.__panto = Panto ? Panto.state : function () { return {}; };
 })();
