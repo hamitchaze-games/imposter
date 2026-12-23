@@ -104,8 +104,8 @@ const SHOTS = process.env.SHOTS;
   assert.equal(await screen(), 'hub', 'app opens on the game picker');
   assert.ok((await page.textContent('#app')).includes('בחרו משחק'));
   await fits('hub');
-  await click('go', 'home');
-  assert.equal(await screen(), 'home', 'imposter card opens the imposter game');
+  await click('go', 'setup');
+  assert.equal(await screen(), 'setup', 'imposter card opens the imposter setup directly');
   await click('go', 'hub');
   assert.equal(await screen(), 'hub', 'back to the picker');
 
@@ -267,6 +267,34 @@ const SHOTS = process.env.SHOTS;
   assert.equal(await page.locator('#pword').count(), 0, 'word hidden while paused');
   await click('ppause');
   assert.equal(await page.textContent('#pword'), wordMid);
+  // סיבוב מתחזה ומשחק פנטו פתוחים יחד: התחלה מחדש במתחזה מגיעה ישר להגדרות שלו, ומשחק הפנטו נשאר שמור
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('hamitchaze.v1'));
+    d.screen = 'ready'; d.round = { word: 'פיצה', hint: '', hints: {}, cat: { id: 'food', name: 'אוכל' }, imps: [0], turn: 3, starter: 0 };
+    window.__both = JSON.stringify(d);
+    window.addEventListener('pagehide', () => localStorage.setItem('hamitchaze.v1', window.__both));
+  });
+  await page.reload();
+  await click('discard');
+  assert.equal(await screen(), 'setup', 'starting the imposter over opens its setup');
+  assert.ok(await page.isHidden('#modal'), 'no pantomime prompt over the imposter setup');
+  await click('rules');
+  await page.keyboard.press('Escape');
+  assert.ok(await page.isHidden('#modal'), 'sheets close normally while a pantomime game waits');
+  // עדכון גרסה באמצע סיבוב מתחזה: ממשיכים אותו בלי שאלה על הפנטו מעליו
+  await click('go', 'cats');
+  await click('start');
+  await page.evaluate(() => sessionStorage.setItem('hamitchaze.keep', '1'));
+  await page.reload();
+  assert.equal(await screen(), 'reveal', 'update keeps the imposter round');
+  assert.ok(await page.isHidden('#modal'), 'no pantomime prompt over an imposter round');
+  await page.reload();
+  await click('discard');
+  await click('go', 'hub');
+  await click('pgame');
+  await click('presume');
+  assert.equal((await st()).G.turn.cur.w, wordMid, 'pantomime game is still saved');
+  await click('ppause');
   // יציאה לבחירת משחק וחזרה: שואלים אם להמשיך
   await wait(30000);
   await click('pconfirm');

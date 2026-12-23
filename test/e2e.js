@@ -23,7 +23,6 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
     await page.goto(URL);
     await page.evaluate(() => localStorage.clear());
     await page.goto(URL);
-    await goto('home');
     await goto('setup');
     while (await page.locator('input[type=text]').count() < names.length) await click('add');
     while (await page.locator('input[type=text]').count() > names.length) await page.click('[data-a="rm"][data-v="0"]');
@@ -62,7 +61,6 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal((await game()).sound, false, 'sound can be switched off');
   await page.goto(URL);
   assert.equal((await game()).sound, false, 'sound choice is remembered');
-  await goto('home');
   await goto('setup');
   await click('sound');
   assert.equal(await page.locator('[data-k="time"]').count(), 0, 'no minutes stepper while timer off');
@@ -157,21 +155,102 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal(g.screen, 'discuss');
   assert.equal(await page.textContent('#starter'), P[g.round.starter], 'same opener after reload');
   await revealImposter();
-  await page.goto(URL);
-  await resumeBack();
+  // סיבוב שנחשף הסתיים: אחרי עדכון גרסה התוצאה עדיין על המסך, ובחזרה רגילה לא שואלים עליו
+  const finished = (await game()).round;
+  await page.evaluate(() => sessionStorage.setItem('hamitchaze.keep', '1'));
+  await page.reload();
   g = await game();
-  assert.equal(g.screen, 'result', 'result restored');
-  // לבחור "מסך הבית" מתחיל הכול מחדש בלי הסיבוב, והניקוד נשמר
+  assert.equal(g.screen, 'result', 'result restored after an update');
+  assert.equal(await page.textContent('#result-word'), finished.word, 'same finished round after an update');
+  await page.goto(URL);
+  assert.ok(await page.isHidden('#modal'), 'no unfinished-round prompt after a finished round');
+  g = await game();
+  assert.equal(g.screen, 'hub', 'after a finished round the app opens on the picker');
+  assert.deepEqual(g.players, P, 'players kept after a finished round');
+  // התחלה מחדש: הסיבוב נמחק ומגיעים ישר למסך השחקנים, עם אותם שחקנים
+  await goto('setup');
+  await goto('cats');
+  await click('start');
   await page.goto(URL);
   await click('discard');
   g = await game();
-  assert.equal(g.screen, 'hub', 'discarding goes to the game picker');
+  assert.equal(g.screen, 'setup', 'starting over lands directly on the setup');
   assert.equal(g.round, null, 'discarded round is gone');
+  assert.deepEqual(g.players, P, 'players kept after starting over');
+  assert.ok(await page.isHidden('#modal'), 'nothing left open after starting over');
   await page.goto(URL);
   assert.ok(await page.isHidden('#modal'), 'no prompt after discarding');
-  await goto('home');
   await goto('setup');
-  await goto('home');
+  await goto('hub');
+  assert.equal((await game()).screen, 'hub', 'back arrow on the setup returns to the picker');
+
+  // 4ב. הכניסה ישירה: כרטיס ← מסך ההגדרות, בלי מסך באמצע, ובלי שאלה על סיבוב שלא היה
+  const cards = page.locator('.game-card');
+  await page.goto(URL);
+  assert.ok(await page.isHidden('#modal'), 'no prompt when no round was started');
+  await cards.nth(0).click();
+  assert.equal((await game()).screen, 'setup', 'imposter card opens the setup directly');
+  assert.ok(await page.isVisible('input[data-i="0"]') && await page.isVisible('[data-a="go"][data-v="cats"]'), 'players setup is on screen');
+  // איך משחקים: נפתח מההגדרות ונסגר חזרה אליהן, והשחקנים נשארים
+  await click('rules');
+  assert.ok((await page.innerText('#modal .sheet')).includes('המילה הסודית'), 'imposter rules open from the setup');
+  await click('close');
+  assert.ok(await page.isHidden('#modal'));
+  assert.equal((await game()).screen, 'setup', 'closing the rules stays on the setup');
+  assert.equal(await page.inputValue('input[data-i="0"]'), P[0], 'players still filled in');
+  await page.click('.topbar [data-a="go"][data-v="hub"]');
+  assert.equal((await game()).screen, 'hub', 'setup back arrow returns to the picker');
+  // מה שהיה במסך שהוסר נמצא במסך בחירת המשחק
+  assert.ok(await page.isVisible('[data-a="share"]'), 'share is on the picker');
+  const version = require('fs').readFileSync(path.resolve(__dirname, '..', 'app.js'), 'utf8').match(/VERSION = '([\d.]+)'/)[1];
+  assert.ok((await page.innerText('.ver')).includes(version), 'version is on the picker');
+  await cards.nth(1).click();
+  assert.equal((await game()).screen, 'p-setup', 'panto card opens its setup directly');
+  await click('phub');
+  // משחק שלם: מבחירת המשחק עד התוצאה וחזרה לבחירת המשחק
+  await cards.nth(0).click();
+  await goto('cats');
+  await click('start');
+  await reveal(P);
+  await click('begin');
+  await revealImposter();
+  assert.equal((await game()).screen, 'result');
+  await goto('setup');
+  await goto('hub');
+  assert.equal((await game()).screen, 'hub', 'full game ends back on the picker');
+  await page.goto(URL);
+  assert.ok(await page.isHidden('#modal'), 'no prompt after leaving a finished game');
+
+  // 4ג. שמירות ישנות, גם כאלה שנשמרו על המסך שהוסר, נפתחות על בחירת המשחק בלי לאבד כלום
+  const oldRound = { word: 'פיצה', hint: 'גבינה', hints: { 1: 'גבינה' }, cat: { id: 'food', name: 'אוכל' }, imps: [1], turn: 3, shown: false, starter: 2, timed: false, left: 0, paused: false };
+  const old = extra => Object.assign({ players: P, imposters: 1, hint: false, sound: false, timerOn: true, timerMin: 7, cats: ['food', 'jobs'], seenCats: ['food', 'animals', 'places', 'jobs', 'objects', 'sports', 'israel', 'holidays', 'home', 'transport', 'nature', 'school', 'feelings', 'tech', 'funny', 'types', 'nightlife', 'adult'], used: ['food:פיצה'], screen: null, round: null }, extra);
+  const openOld = async d => {
+    await page.evaluate(v => { localStorage.clear(); localStorage.setItem('hamitchaze.v1', JSON.stringify(v)); localStorage.setItem('hamitchaze.ver', '1.16'); }, d);
+    await page.goto(URL);
+  };
+  const olds = [['1.16 on the removed screen', old({})], ['removed screen by name', old({ screen: 'home' })], ['removed screen with a leftover round', old({ screen: 'home', round: oldRound })],
+    ['old scores', old({ screen: 'home', scores: { 'דנה': 3 } })], ['finished round', old({ screen: 'result', round: Object.assign({ revealed: true }, oldRound) })]];
+  for (const [name, d] of olds) {
+    await openOld(d);
+    g = await game();
+    assert.equal(g.screen, 'hub', 'opens on the picker: ' + name);
+    assert.ok(await cards.nth(0).isVisible(), 'picker is drawn: ' + name);
+    assert.equal(await page.locator('#modal [data-a="resume"]').count(), 0, 'no unfinished-round prompt: ' + name);
+    assert.ok((await page.innerText('#modal .sheet')).includes('ישירה'), 'news is shown on the picker: ' + name);
+    await click('close');
+    await cards.nth(0).click();
+    g = await game();
+    assert.equal(g.screen, 'setup', 'card opens the setup: ' + name);
+    assert.deepEqual([g.players, g.hint, g.sound, g.timerOn, g.timerMin, g.cats, g.used], [P, false, false, true, 7, ['food', 'jobs'], ['food:פיצה']], 'players and settings kept: ' + name);
+  }
+  // סיבוב שבאמת באמצע, מגרסה קודמת: שואלים, ואפשר להמשיך אותו
+  for (const screen of ['reveal', 'ready', 'discuss']) {
+    await openOld(old({ screen, round: oldRound }));
+    await resumeBack();
+    g = await game();
+    assert.equal(g.screen, screen, 'old unfinished round continues: ' + screen);
+    assert.equal(g.round.word, 'פיצה');
+  }
 
   // 5. 7 שחקנים, 3 מתחזים, בלי רמז, עם הגבלת זמן
   const P7 = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז'];
@@ -236,7 +315,6 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await page.goto(URL);
   g = await game();
   assert.deepEqual(g.cats, ['food', 'animals', 'funny', 'types', 'nightlife'], 'new categories switch on for returning players');
-  await goto('home');
   await goto('setup');
   await goto('cats');
   await click('allcats');
@@ -272,7 +350,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   // 8. חוקים + שלמות מאגר המילים
   await page.evaluate(() => localStorage.clear());
   await page.goto(URL);
-  await goto('home');
+  await goto('setup');
   await click('rules');
   assert.ok(await page.isVisible('.sheet'));
   await shot('9-rules');
@@ -344,7 +422,6 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await p2.reload();
   assert.ok(await p2.isHidden('#modal'), 'news shown only once');
   // מי שמתעדכן מגרסה שעוד לא זכרה מספר גרסה
-  await p2.click('[data-a="go"][data-v="home"]');
   await p2.click('[data-a="go"][data-v="setup"]');
   await p2.click('[data-a="hint"]');
   await p2.click('[data-a="hint"]');
@@ -372,6 +449,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.ok(await p2.isHidden('#modal'));
   // התקנה למסך הבית: כפתור במסך הבית, הסבר לפי סוג המכשיר, ונעלם כשהמשחק כבר מותקן
   assert.equal(await page.locator('[data-a="install"]').count(), 0, 'no install button when opened as a file');
+  assert.equal(await p2.evaluate(() => window.__game.screen), 'hub', 'install, share and news live on the picker');
   await p2.click('[data-a="install"]');
   assert.ok((await p2.innerText('.sheet')).includes('שלוש הנקודות'), 'android install steps');
   await p2.click('[data-a="close"]');
@@ -401,7 +479,6 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await iosCtx.close();
   // מדמים גרסה חדשה באתר: המכשיר מוריד אותה ומציע לעדכן
   await p2.reload();
-  await p2.click('[data-a="go"][data-v="home"]');
   await p2.click('[data-a="go"][data-v="setup"]');
   await p2.click('[data-a="go"][data-v="cats"]');
   await p2.click('[data-a="start"]');

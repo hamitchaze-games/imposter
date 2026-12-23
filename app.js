@@ -53,13 +53,13 @@
       }
       if (Array.isArray(d.used)) S.used = d.used;
       // סיבוב שלא הסתיים: אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים אותו ישר,
-      // ובחזרה רגילה לאפליקציה שואלים אם להמשיך או להתחיל מחדש במסך הבית
+      // ובחזרה רגילה לאפליקציה שואלים אם להמשיך או להתחיל מחדש. סיבוב שכבר נחשף הסתיים, ולא שואלים עליו
       var keep = KEEP;
       var r = d.round;
       if (r && IN_ROUND.indexOf(d.screen) !== -1 && Array.isArray(r.imps) && r.cat && typeof r.word === 'string' &&
           Array.isArray(d.players) && r.turn < d.players.length && (d.screen !== 'result' || r.revealed)) {
         r.shown = false; r.peek = false; r.paused = true;
-        if (keep) { S.round = r; S.screen = d.screen; } else { S.resume = { screen: d.screen, round: r }; }
+        if (keep) { S.round = r; S.screen = d.screen; } else if (d.screen !== 'result') { S.resume = { screen: d.screen, round: r }; }
       }
       S.imposters = clampImposters(d.imposters | 0 || 1);
     } catch (e) { /* נתונים פגומים — מתחילים מחדש */ }
@@ -290,9 +290,9 @@
 
   window.addEventListener('beforeinstallprompt', function (e) {
     e.preventDefault(); installEvent = e;
-    if (S.screen === 'home' || S.screen === 'hub') render();
+    if (S.screen === 'hub') render();
   });
-  window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'home' || S.screen === 'hub') render(); });
+  window.addEventListener('appinstalled', function () { installEvent = null; markInstalled(); if (S.screen === 'hub') render(); });
 
   // ----- שיתוף לחברים -----
   var SHARE_URL = 'https://hamitchaze-games.github.io/imposter/';
@@ -311,18 +311,18 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.16';
+  var VERSION = '1.17';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'מאגרי המילים בשני המשחקים נבדקו ושופרו: בלי משפטים, עם שמות מדויקים ומילים חדשות.'
+    'הכניסה ל"המתחזה" ישירה עכשיו: בוחרים משחק ומתחילים, בלי מסך נוסף באמצע.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
   function resumeSheet() {
     return '<div class="sheet" role="dialog" aria-modal="true" aria-label="סיבוב שלא הסתיים">' +
-      '<h2>יש סיבוב שלא הסתיים</h2><p class="sub">להמשיך מאיפה שעצרתם, או להתחיל הכול מחדש במסך הבית?</p>' +
+      '<h2>יש סיבוב שלא הסתיים</h2><p class="sub">להמשיך מאיפה שעצרתם, או להתחיל משחק חדש?</p>' +
       '<button class="btn" data-a="resume">המשך את הסיבוב</button>' +
-      '<button class="btn secondary" data-a="discard">מסך הבית, הכול חדש</button></div>';
+      '<button class="btn secondary" data-a="discard">התחלה מחדש</button></div>';
   }
   function askResume() { modal.innerHTML = resumeSheet(); modal.hidden = false; }
 
@@ -354,23 +354,8 @@
       '<div class="grow"></div>' +
       '<h2 class="pick">בחרו משחק</h2>' +
       '<div class="stack">' +
-      '<button class="game-card" data-a="go" data-v="home">' + icon('mask', 'mustard') + '<span><b>המתחזה</b><small>כולם מכירים את המילה הסודית, חוץ מאחד</small></span></button>' +
+      '<button class="game-card" data-a="go" data-v="setup">' + icon('mask', 'mustard') + '<span><b>המתחזה</b><small>כולם מכירים את המילה הסודית, חוץ מאחד</small></span></button>' +
       '<button class="game-card" data-a="pgame">' + icon('mime', 'teal') + '<span><b>' + window.PANTO_NAME + '</b><small>מציגים בלי מילים, ומנחשים. בקבוצות או כולם נגד כולם</small></span></button>' +
-      '<button class="btn secondary" data-a="share">' + icon('share') + 'שיתוף לחברים</button>' +
-      '</div><p class="ver">' + (canInstall() ? '<button class="link" data-a="install">התקנה למסך הבית</button> · ' : '') + 'גרסה ' + VERSION + '</p></section>';
-  };
-
-  V.home = function () {
-    return '<section class="screen center">' +
-      '<div class="home-top"><button class="icon-btn" data-a="go" data-v="hub" aria-label="חזרה למשחקים">' + icon('back') + 'משחקים</button></div>' +
-      '<div class="grow"></div>' +
-      '<div class="hero">' + logoSvg() + '<span class="stamp">סודי ביותר</span></div>' +
-      '<h1>ה<span class="accent">מתחזה</span></h1>' +
-      '<p class="sub">כולם מכירים את המילה הסודית.<br>חוץ מאחד. מי המתחזה?</p>' +
-      '<div class="grow"></div>' +
-      '<div class="stack" style="width:100%">' +
-      '<button class="btn" data-a="go" data-v="setup">' + icon('play') + 'משחק חדש</button>' +
-      '<button class="btn secondary" data-a="rules">איך משחקים?</button>' +
       '<button class="btn secondary" data-a="share">' + icon('share') + 'שיתוף לחברים</button>' +
       '</div><p class="ver">' + (canInstall() ? '<button class="link" data-a="install">התקנה למסך הבית</button> · ' : '') + 'גרסה ' + VERSION + '</p></section>';
   };
@@ -383,7 +368,8 @@
         '<button class="x-btn" data-a="rm" data-v="' + i + '" aria-label="הסרת שחקן"' + (n <= MIN_PLAYERS ? ' disabled' : '') + '>×</button></div>';
     }).join('');
     return '<section class="screen">' +
-      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="home" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים <span class="count">' + n + '</span></h2></div>' +
+      '<div class="topbar"><button class="icon-btn" data-a="go" data-v="hub" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים <span class="count">' + n + '</span></h2>' +
+      '<button class="icon-btn" data-a="rules" aria-label="איך משחקים">?</button></div>' +
       '<div class="panel">' + rows +
       '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button></div>' +
       '<div class="panel">' +
@@ -548,7 +534,7 @@
   // ---------- אירועים ----------
   var A = {
     go: function (v) {
-      if (v === 'cats' || v === 'setup' || v === 'home') S.error = '';
+      if (v === 'cats' || v === 'setup') S.error = '';
       save(); go(v);
     },
     rules: function () { modal.innerHTML = rulesSheet(); modal.hidden = false; },
@@ -590,14 +576,16 @@
     resume: function () {
       var rs = S.resume; S.resume = null;
       modal.hidden = true; modal.innerHTML = '';
+      if (Panto) Panto.later();
       if (!rs) return;
       S.round = rs.round; S.screen = rs.screen;
       render();
       if (S.screen === 'discuss') runTimer();
     },
     discard: function () {
-      S.resume = null; save(); modal.hidden = true; modal.innerHTML = '';
-      if (Panto && Panto.pending()) Panto.ask();
+      S.resume = null; A.close();
+      if (Panto) Panto.later(); // משחק פנטו שלא הסתיים נשאר שמור, ושואלים עליו כשנכנסים לפנטו
+      go('setup');
     },
     add: function () {
       if (S.players.length < MAX_PLAYERS) S.players.push('');
@@ -723,6 +711,7 @@
   var returning = false;
   try { returning = !!localStorage.getItem('hamitchaze.v1') || !!localStorage.getItem('hamitchaze.panto'); } catch (e) {}
   if (Panto) Panto.load(KEEP && !S.round);
+  if (Panto && S.round) Panto.later(); // ממשיכים סיבוב אחרי עדכון: לא שואלים מעליו על משחק פנטו שמור
   render();
   if (S.resume) askResume(); else if (Panto && Panto.pending()) Panto.ask(); else whatsNew(returning);
   if (S.screen === 'discuss') runTimer();

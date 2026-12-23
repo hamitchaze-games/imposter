@@ -859,6 +859,7 @@
       load: loadGame,
       pending: function () { return !!pending; },
       ask: function () { sheet(resumeSheet()); },
+      later: function () { pending = null; }, // לא שואלים עכשיו; המשחק נשמר ומוצע שוב בכניסה לפנטו
       hasGame: function () { return !!(G && !G.over); },
       onShow: function () { if (timed()) startClock(); },
       state: function () { return { P: P, G: G }; }
