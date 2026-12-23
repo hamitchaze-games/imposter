@@ -32,7 +32,11 @@
 
   // אחרי עדכון גרסה (שביקשנו בעצמנו) ממשיכים מאותו מקום בלי לשאול
   var KEEP = null; // 'panto' אם העדכון נלחץ בתוך משחק פנטו, '1' מכל מקום אחר
-  try { KEEP = sessionStorage.getItem(KEEP_KEY); sessionStorage.removeItem(KEEP_KEY); } catch (e) {}
+  // הסימון נשמר ב-localStorage: ב-sessionStorage הוא הלך לפעמים לאיבוד בטעינה מחדש. גרסה 1.16 עוד כותבת לשם
+  try {
+    KEEP = localStorage.getItem(KEEP_KEY) || sessionStorage.getItem(KEEP_KEY);
+    localStorage.removeItem(KEEP_KEY); sessionStorage.removeItem(KEEP_KEY);
+  } catch (e) {}
 
   // ---------- אחסון ----------
   function load() {
@@ -238,9 +242,7 @@
   }
 
   // ---------- מסכים ----------
-  var landAt = 0; // מתי נכנסו למסך השחקנים מבחירת המשחק
   function go(screen) {
-    if (screen === 'setup' && S.screen === 'hub') landAt = Date.now();
     S.screen = screen;
     save();
     if (screen !== 'discuss') stopTimer();
@@ -655,11 +657,14 @@
 
   var QUIET = ['show', 'next', 'begin', 'revealyes']; // לפעולות האלה יש צליל משלהן
   function mustAnswer() { return !!S.resume; }
+  // לחיצה כפולה על כרטיס משחק או על "להמשיך / להתחיל מחדש" לא תלחץ גם על מה שהופיע מתחת לאצבע
+  var OPENERS = ['resume', 'discard', 'presume', 'pdiscard'], openedAt = 0;
   document.addEventListener('click', function (e) {
-    if (Date.now() - landAt < TAP_GAP) return; // לחיצה כפולה על הכרטיס לא תלחץ על מה שמתחת לאצבע במסך השחקנים
+    if (Math.abs(Date.now() - openedAt) < TAP_GAP) return;
     if (e.target === modal) return mustAnswer() ? null : A.close();
     var el = e.target.closest('[data-a]');
     if (!el || el.disabled) return;
+    if (el.classList.contains('game-card') || OPENERS.indexOf(el.dataset.a) !== -1) openedAt = Date.now();
     var fn = A[el.dataset.a];
     if (QUIET.indexOf(el.dataset.a) === -1) Snd.tap();
     if (fn) fn(el.dataset.v, el);
@@ -697,7 +702,7 @@
     bar.id = 'update';
     bar.setAttribute('role', 'status');
     bar.innerHTML = '<span>יש גרסה חדשה של המשחק</span><button type="button">עדכון</button>';
-    bar.querySelector('button').addEventListener('click', function () { save(); try { sessionStorage.setItem(KEEP_KEY, Panto && Panto.playing() ? 'panto' : '1'); } catch (e) {} location.reload(); });
+    bar.querySelector('button').addEventListener('click', function () { save(); try { localStorage.setItem(KEEP_KEY, Panto && Panto.playing() ? 'panto' : '1'); } catch (e) {} location.reload(); });
     document.body.appendChild(bar);
   }
 

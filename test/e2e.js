@@ -13,8 +13,8 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  const click = t => page.click(`[data-a="${t}"]`);
-  // אחרי כניסה למסך השחקנים מחכים קצת: לחיצה מיידית נבלעת בכוונה (הגנה מלחיצה כפולה)
+  // אחרי כרטיס משחק או "להמשיך / להתחיל מחדש" מחכים קצת: לחיצה מיידית נבלעת בכוונה (הגנה מלחיצה כפולה)
+  const click = async t => { await page.click(`[data-a="${t}"]`); if (['resume', 'discard'].includes(t)) await page.waitForTimeout(GAP); };
   const goto = async v => { await page.click(`[data-a="go"][data-v="${v}"]`); if (v === 'setup') await page.waitForTimeout(GAP); };
   const shot = async n => SHOTS && (await page.waitForTimeout(350), page.screenshot({ path: path.join(SHOTS, n + '.png') }));
   const game = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__game)));
@@ -139,6 +139,9 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal(await page.locator('.secret[data-role]').count(), 0, 'no secret card shown before answering');
   await page.keyboard.press('Escape');
   assert.ok(await page.isVisible('#modal [data-a="resume"]'), 'prompt cannot be dismissed without answering');
+  await page.mouse.click(5, 5);
+  assert.ok(await page.isVisible('#modal [data-a="resume"]'), 'tapping beside the prompt does not dismiss it');
+  assert.ok(!(await page.innerText('#modal .sheet')).includes('מסך הבית'), 'prompt does not promise a home screen');
   await resumeBack();
   g = await game();
   assert.equal(g.screen, 'reveal', 'round restored after choosing to continue');
@@ -193,6 +196,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.equal((await game()).screen, 'setup', 'imposter card opens the setup directly');
   assert.ok(await page.isVisible('input[data-i="0"]') && await page.isVisible('[data-a="go"][data-v="cats"]'), 'players setup is on screen');
   // איך משחקים: נפתח מההגדרות ונסגר חזרה אליהן, והשחקנים נשארים
+  assert.equal(await page.getAttribute('[data-a="rules"]', 'aria-label'), 'איך משחקים');
   await click('rules');
   assert.ok((await page.innerText('#modal .sheet')).includes('המילה הסודית'), 'imposter rules open from the setup');
   await click('close');
@@ -205,11 +209,14 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   assert.ok(await page.isVisible('[data-a="share"]'), 'share is on the picker');
   const version = require('fs').readFileSync(path.resolve(__dirname, '..', 'app.js'), 'utf8').match(/VERSION = '([\d.]+)'/)[1];
   assert.ok((await page.innerText('.ver')).includes(version), 'version is on the picker');
-  await cards.nth(1).click();
+  await cards.nth(1).click(); await page.waitForTimeout(GAP);
   assert.equal((await game()).screen, 'p-setup', 'panto card opens its setup directly');
   await click('phub');
   // משחק שלם: מבחירת המשחק עד התוצאה וחזרה לבחירת המשחק
   await cards.nth(0).click(); await page.waitForTimeout(GAP);
+  await goto('cats');
+  await page.click('.topbar [data-a="go"]');
+  assert.equal((await game()).screen, 'setup', 'categories back arrow returns to the setup');
   await goto('cats');
   await click('start');
   await reveal(P);
@@ -224,7 +231,8 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
 
   // 4ג. שמירות ישנות, גם כאלה שנשמרו על המסך שהוסר, נפתחות על בחירת המשחק בלי לאבד כלום
   const oldRound = { word: 'פיצה', hint: 'גבינה', hints: { 1: 'גבינה' }, cat: { id: 'food', name: 'אוכל' }, imps: [1], turn: 3, shown: false, starter: 2, timed: false, left: 0, paused: false };
-  const old = extra => Object.assign({ players: P, imposters: 1, hint: false, sound: false, timerOn: true, timerMin: 7, cats: ['food', 'jobs'], seenCats: ['food', 'animals', 'places', 'jobs', 'objects', 'sports', 'israel', 'holidays', 'home', 'transport', 'nature', 'school', 'feelings', 'tech', 'funny', 'types', 'nightlife', 'adult'], used: ['food:פיצה'], screen: null, round: null }, extra);
+  const P5 = P.concat('רוני');
+  const old = extra => Object.assign({ players: P5, imposters: 2, hint: false, sound: false, timerOn: true, timerMin: 7, cats: ['food', 'jobs'], seenCats: ['food', 'animals', 'places', 'jobs', 'objects', 'sports', 'israel', 'holidays', 'home', 'transport', 'nature', 'school', 'feelings', 'tech', 'funny', 'types', 'nightlife', 'adult'], used: ['food:פיצה'], screen: null, round: null }, extra);
   const openOld = async d => {
     await page.evaluate(v => { localStorage.clear(); localStorage.setItem('hamitchaze.v1', JSON.stringify(v)); localStorage.setItem('hamitchaze.ver', '1.16'); }, d);
     await page.goto(URL);
@@ -237,12 +245,12 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
     assert.equal(g.screen, 'hub', 'opens on the picker: ' + name);
     assert.ok(await cards.nth(0).isVisible(), 'picker is drawn: ' + name);
     assert.equal(await page.locator('#modal [data-a="resume"]').count(), 0, 'no unfinished-round prompt: ' + name);
-    assert.ok((await page.innerText('#modal .sheet')).includes('ישירה'), 'news is shown on the picker: ' + name);
+    assert.ok((await page.innerText('#modal .sheet')).includes('מה חדש'), 'news is shown on the picker: ' + name);
     await click('close');
     await cards.nth(0).click(); await page.waitForTimeout(GAP);
     g = await game();
     assert.equal(g.screen, 'setup', 'card opens the setup: ' + name);
-    assert.deepEqual([g.players, g.hint, g.sound, g.timerOn, g.timerMin, g.cats, g.used], [P, false, false, true, 7, ['food', 'jobs'], ['food:פיצה']], 'players and settings kept: ' + name);
+    assert.deepEqual([g.players, g.imposters, g.hint, g.sound, g.timerOn, g.timerMin, g.cats, g.used], [P5, 2, false, false, true, 7, ['food', 'jobs'], ['food:פיצה']], 'players and settings kept: ' + name);
   }
   // לחיצה כפולה על הכרטיס או על "התחלה מחדש" לא לוחצת על מה שמופיע מתחת לאצבע (הוספה או מחיקה של שחקן, למשל)
   const ten = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט', 'י'];
@@ -261,6 +269,13 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await openOld(old({ players: P.slice(0, 3), timerOn: false, screen: 'ready', round: Object.assign({}, oldRound, { turn: 2 }) }));
   await page.dblclick('[data-a="discard"]');
   assert.equal((await game()).screen, 'setup', 'double tap on start-over stays on the setup');
+  // עדכון שנלחץ על המסך שהוסר: נפתח על בחירת המשחק
+  for (const d of [old({}), old({ screen: 'home', round: oldRound })]) {
+    await page.evaluate(() => sessionStorage.setItem('hamitchaze.keep', '1'));
+    await openOld(d);
+    assert.equal((await game()).screen, 'hub', 'update from the removed screen opens on the picker');
+    assert.equal(await cards.count(), 2, 'picker is drawn after an update from the removed screen');
+  }
   // סיבוב שבאמת באמצע, מגרסה קודמת: שואלים, ואפשר להמשיך אותו
   for (const screen of ['reveal', 'ready', 'discuss']) {
     await openOld(old({ screen, round: oldRound }));
@@ -516,6 +531,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   await ctx.setOffline(true);
   await p2.reload();
   await p2.click('[data-a="resume"]');
+  await p2.waitForTimeout(GAP);
   await p2.click('[data-a="show"]');
   assert.ok(await p2.evaluate(() => window.__game.round.shown), 'card opens offline');
   assert.equal(await p2.evaluate(() => window.__game.screen), 'reveal', 'game runs offline');

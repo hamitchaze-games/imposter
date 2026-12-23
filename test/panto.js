@@ -14,7 +14,12 @@ const SHOTS = process.env.SHOTS;
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
   await page.clock.install();
   // לחיצה על "התחלה" מיד אחרי הלחיצה הקודמת נבלעת בכוונה (הגנה מלחיצה כפולה), אז מחכים קצת
-  const click = async (a, v) => (a === 'pstart' && await page.clock.runFor(350), page.click(v === undefined ? `[data-a="${a}"]` : `[data-a="${a}"][data-v="${v}"]`));
+  // וכך גם אחרי כרטיס משחק או "להמשיך / להתחיל מחדש"
+  const click = async (a, v) => {
+    if (a === 'pstart') await page.clock.runFor(350);
+    await page.click(v === undefined ? `[data-a="${a}"]` : `[data-a="${a}"][data-v="${v}"]`);
+    if (['pgame', 'presume', 'pdiscard', 'discard', 'resume'].includes(a)) await page.clock.runFor(450);
+  };
   const st = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__panto())));
   const screen = () => page.evaluate(() => window.__game.screen);
   const wait = ms => page.clock.runFor(ms);
@@ -106,7 +111,8 @@ const SHOTS = process.env.SHOTS;
   await fits('hub');
   await click('go', 'setup');
   assert.equal(await screen(), 'setup', 'imposter card opens the imposter setup directly');
-  await wait(350);
+  await wait(450);
+  await fits('imposter-setup');
   await click('go', 'hub');
   assert.equal(await screen(), 'hub', 'back to the picker');
 
@@ -252,6 +258,7 @@ const SHOTS = process.env.SHOTS;
   await wait(3450);
   await click('pok');
   await wait(4200);
+  await wait((await st()).G.turn.left % 1000 + 50); // תחילת שנייה, כדי שההשוואה למטה לא תיפול על מעבר בין שניות
   s = await st();
   const wordMid = s.G.turn.cur.w, leftMid = s.G.turn.left;
   const scoresMid = s.G.scores, wordsMid = s.G.turn.words;
@@ -304,8 +311,12 @@ const SHOTS = process.env.SHOTS;
   // שני המשחקים פתוחים: שואלים רק על המתחזה, והתחלה מחדש מגיעה ישר להגדרות שלו
   await page.reload();
   assert.equal(await page.locator('#modal [data-a="presume"]').count(), 0, 'only the imposter question on launch');
+  // ממשיכים את המתחזה: חלונות נסגרים כרגיל, ומשחק הפנטו לא מתערב
+  await click('resume');
+  assert.equal(await screen(), 'reveal', 'imposter round continues');
+  assert.ok(await page.isHidden('#modal'), 'no pantomime question after continuing the imposter round');
+  await page.reload();
   await click('discard');
-  await wait(350);
   assert.equal(await screen(), 'setup', 'starting the imposter over opens its setup');
   assert.ok(await page.isHidden('#modal'), 'no pantomime question after starting over');
   await click('go', 'hub');
@@ -320,10 +331,52 @@ const SHOTS = process.env.SHOTS;
   assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'still asked until answered');
   await click('presume');
   await sameGame();
+  // האפליקציה נסגרה בלי שהספיקה לעצור את השעון: המשחק עדיין חוזר מושהה
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('test.unpause')) return;
+    sessionStorage.removeItem('test.unpause');
+    const g = JSON.parse(localStorage.getItem('hamitchaze.panto.game'));
+    g.turn.paused = false;
+    localStorage.setItem('hamitchaze.panto.game', JSON.stringify(g));
+  });
+  await page.evaluate(() => sessionStorage.setItem('test.unpause', '1'));
+  await page.reload();
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('test.unpause')), null, 'the save really was changed');
+  await click('pgame');
+  await click('presume');
+  await sameGame();
+  // לחיצה כפולה על הכרטיס במסך נמוך לא עונה על השאלה ולא מוחקת את המשחק
+  await page.setViewportSize({ width: 375, height: 553 });
+  await page.reload();
+  const card = await page.locator('.game-card').nth(1).boundingBox();
+  let hitDiscard = false;
+  for (const part of [0.5, 0.8]) {
+    const x = card.x + card.width / 2, y = card.y + card.height * part;
+    await page.mouse.dblclick(x, y);
+    hitDiscard = hitDiscard || await page.evaluate(([a, b]) => !!document.elementFromPoint(a, b).closest('[data-a="pdiscard"]'), [x, y]);
+    assert.equal(await screen(), 'hub', 'double tap on the pantomime card does not answer the question');
+    assert.ok(await page.isVisible('#modal [data-a="presume"]'), 'question still waits for an answer');
+    assert.equal((await st()).G.turn.cur.w, wordMid, 'double tap does not delete the saved game');
+    await wait(450);
+    await page.keyboard.press('Escape');
+  }
+  assert.ok(hitDiscard, 'the check really taps where start-over appears');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click('pgame');
+  await click('presume');
+  await sameGame();
   // עדכון מתוך משחק פנטו חוזר אליו
   await update();
   await sameGame();
   assert.ok(await page.isHidden('#modal'), 'no question after an update inside the game');
+  await page.reload();
+  await onPicker('ordinary launch after an update');
+  // הסימון שגרסה 1.16 כותבת לא מבדיל בין פנטו לבין מסך אחר, ולכן לא נכנסים לפנטו
+  await page.evaluate(() => sessionStorage.setItem('hamitchaze.keep', '1'));
+  await page.reload();
+  await onPicker('update pressed in 1.16');
+  await click('pgame');
+  await click('presume');
   await click('ppause');
   assert.equal(await page.textContent('#pword'), wordMid);
   // יציאה לבחירת משחק וחזרה: שואלים אם להמשיך
