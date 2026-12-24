@@ -234,7 +234,7 @@ const GAP = 360; // ההגנה מלחיצה כפולה בשלב החשיפה
   const P5 = P.concat('רוני');
   const old = extra => Object.assign({ players: P5, imposters: 2, hint: false, sound: false, timerOn: true, timerMin: 7, cats: ['food', 'jobs'], seenCats: ['food', 'animals', 'places', 'jobs', 'objects', 'sports', 'israel', 'holidays', 'home', 'transport', 'nature', 'school', 'feelings', 'tech', 'funny', 'types', 'nightlife', 'adult'], used: ['food:פיצה'], screen: null, round: null }, extra);
   const openOld = async d => {
-    await page.evaluate(v => { localStorage.clear(); localStorage.setItem('hamitchaze.v1', JSON.stringify(v)); localStorage.setItem('hamitchaze.ver', '1.16'); }, d);
+    await page.evaluate(v => { localStorage.clear(); localStorage.setItem('hamitchaze.v1', JSON.stringify(v)); localStorage.setItem('hamitchaze.ver', '1.16'); localStorage.setItem('hamitchaze.last', String(Date.now())); }, d);
     await page.goto(URL);
   };
   const olds = [['1.16 on the removed screen', old({})], ['removed screen by name', old({ screen: 'home' })], ['removed screen with a leftover round', old({ screen: 'home', round: oldRound })],

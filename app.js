@@ -39,9 +39,10 @@
   } catch (e) {}
 
   // ---------- ערב חדש ----------
-  // אחרי 6 שעות בלי משחק השמות והמשחקים שלא הסתיימו נמחקים. ההגדרות, הקטגוריות והמילים שכבר היו נשארות.
+  // אחרי 6 שעות בלי משחק מוותרים על משחקים שלא הסתיימו, ובכניסה לכל משחק שואלים: אותם שחקנים או חדשים?
+  // שמות לא נמחקים בלי לשאול. ההגדרות, הקטגוריות והמילים שכבר היו נשארות.
   // בתוך אותו ערב הכול נשמר, כי הטלפון סוגר לפעמים את האפליקציה כשעוברים ממנה לרגע.
-  var USED_KEY = 'hamitchaze.last', FRESH_AFTER = 6 * 60 * 60 * 1000, stampedAt = 0;
+  var USED_KEY = 'hamitchaze.last', ASK_KEY = 'hamitchaze.ask', FRESH_AFTER = 6 * 60 * 60 * 1000, stampedAt = 0;
   function isStale() {
     try { var t = +localStorage.getItem(USED_KEY); return t > 0 && Date.now() - t > FRESH_AFTER; } catch (e) { return false; }
   }
@@ -58,12 +59,18 @@
   }
   function startFresh() {
     KEEP = null;
-    editSaved(STORE_KEY, function (d) { d.players = ['', '', '', '']; d.imposters = 1; d.screen = null; d.round = null; });
-    editSaved('hamitchaze.panto', function (d) { d.players = []; d.teams = null; d.teamNames = []; });
+    editSaved(STORE_KEY, function (d) { d.screen = null; d.round = null; });
     try { localStorage.removeItem('hamitchaze.panto.game'); } catch (e) {}
   }
-  if (isStale()) startFresh();
-  stamp(); // בפעם הראשונה אין סימון, ואי אפשר לדעת ממתי השמות: סופרים מעכשיו
+  // באילו מסכי שחקנים עוד לא ענו על "אותם שחקנים?"
+  var ask = [];
+  function saveAsk() { try { localStorage.setItem(ASK_KEY, ask.join(',')); } catch (e) {} }
+  try {
+    ask = (localStorage.getItem(ASK_KEY) || '').split(',').filter(Boolean);
+    // בלי סימון זמן (גרסה קודמת) אי אפשר לדעת ממתי השמות: שואלים, אבל לא מוותרים על משחק פתוח
+    if (isStale() || !localStorage.getItem(USED_KEY)) { if (isStale()) startFresh(); ask = ['setup', 'p-setup']; saveAsk(); }
+  } catch (e) {}
+  stamp();
   ['click', 'input'].forEach(function (t) { document.addEventListener(t, stamp, true); });
   // האפליקציה חיכתה ברקע ולא נסגרה: טוענים מחדש, והניקוי קורה בטעינה
   function checkStale() { if (document.visibilityState === 'visible' && isStale()) location.reload(); }
@@ -281,6 +288,30 @@
     render();
     if (screen === 'discuss') runTimer();
     window.scrollTo(0, 0);
+    askNames();
+  }
+
+  // ----- שמות מהפעם הקודמת -----
+  function savedNames() {
+    return S.screen === 'p-setup' ? Panto.names() : S.players.filter(function (p) { return p.trim(); });
+  }
+  function doneAsking() { ask = ask.filter(function (x) { return x !== S.screen; }); saveAsk(); }
+  function askNames() {
+    if (ask.indexOf(S.screen) === -1) return;
+    var list = savedNames();
+    if (!list.length) return doneAsking();
+    modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="אותם שחקנים?"><h2>לשחק עם אותם שחקנים?</h2>' +
+      '<div class="chips names">' + list.map(function (p) { return '<span class="chip">' + esc(p) + '</span>'; }).join('') + '</div>' +
+      '<button class="btn" data-a="samenames">אותם שחקנים</button>' +
+      '<button class="btn secondary" data-a="newnames">שחקנים חדשים</button></div>';
+    modal.hidden = false;
+  }
+  function clearLink() { return savedNames().length ? '<button class="link clear-names" data-a="askclear">ניקוי כל השמות</button>' : ''; }
+  // השמות נמחקים בשני המשחקים יחד
+  function clearNames() {
+    S.players = ['', '', '', '']; S.imposters = 1; S.error = '';
+    if (Panto) Panto.clearNames();
+    ask = []; saveAsk(); save(); A.close(); render();
   }
 
   var V = {};
@@ -350,7 +381,8 @@
   var VERSION = '1.18';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'כל ערב מתחיל נקי: אחרי 6 שעות בלי משחק, שמות השחקנים מתאפסים לבד. ההגדרות נשארות.'
+    'חוזרים לשחק ביום אחר? המשחק ישאל אם לשחק עם אותם שחקנים או עם שחקנים חדשים.',
+    'אפשר גם למחוק את כל השמות בלחיצה אחת, במסך השחקנים.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
@@ -407,7 +439,7 @@
       '<div class="topbar"><button class="icon-btn" data-a="go" data-v="hub" aria-label="חזרה">' + icon('back') + '</button><h2>שחקנים <span class="count">' + n + '</span></h2>' +
       '<button class="icon-btn" data-a="rules" aria-label="איך משחקים">?</button></div>' +
       '<div class="panel">' + rows +
-      '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button></div>' +
+      '<button class="btn secondary add-btn" data-a="add"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספת שחקן</button>' + clearLink() + '</div>' +
       '<div class="panel">' +
       setting('mask', 'מתחזים', 'עד ' + maxImposters() + ' לפי מספר השחקנים', stepper('imp', S.imposters, S.imposters <= 1, S.imposters >= maxImposters())) +
       setting('clock', 'הגבלת זמן', 'שעון עצר לדיון — לא חובה', '<button class="switch' + (S.timerOn ? ' on' : '') + '" data-a="timer" role="switch" aria-checked="' + S.timerOn + '" aria-label="הגבלת זמן"></button>') +
@@ -621,6 +653,16 @@
       S.resume = null; A.close();
       go('setup');
     },
+    samenames: function () { doneAsking(); A.close(); },
+    newnames: clearNames,
+    askclear: function () {
+      modal.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-label="ניקוי שמות"><h2>למחוק את כל השמות?</h2>' +
+        '<p class="sub">השמות יימחקו בשני המשחקים. ההגדרות והקטגוריות נשארות.</p>' +
+        '<button class="btn danger" data-a="clearnames">כן, למחוק</button>' +
+        '<button class="btn secondary" data-a="close">ביטול</button></div>';
+      modal.hidden = false;
+    },
+    clearnames: clearNames,
     add: function () {
       if (S.players.length < MAX_PLAYERS) S.players.push('');
       render();
@@ -688,9 +730,9 @@
   };
 
   var QUIET = ['show', 'next', 'begin', 'revealyes']; // לפעולות האלה יש צליל משלהן
-  function mustAnswer() { return !!S.resume; }
+  function mustAnswer() { return !!S.resume || !!modal.querySelector('[data-a="samenames"]'); }
   // לחיצה כפולה על כרטיס משחק או על "להמשיך / להתחיל מחדש" לא תלחץ גם על מה שהופיע מתחת לאצבע
-  var OPENERS = ['resume', 'discard', 'presume', 'pdiscard'], openedAt = 0;
+  var OPENERS = ['resume', 'discard', 'presume', 'pdiscard', 'samenames', 'newnames', 'askclear', 'clearnames'], openedAt = 0;
   document.addEventListener('click', function (e) {
     if (Math.abs(Date.now() - openedAt) < TAP_GAP) return;
     if (e.target === modal) return mustAnswer() ? null : A.close();
@@ -742,9 +784,14 @@
   // המשחק השני (פנטומימה) מתחבר למסכים ולפעולות של האפליקציה
   var Panto = window.PantoSetup ? window.PantoSetup({
     S: S, V: V, A: A, Snd: Snd, app: app, modal: modal, go: go, render: render, esc: esc,
-    vibrate: vibrate, xl: xl, setting: setting, confetti: confetti
+    vibrate: vibrate, xl: xl, setting: setting, confetti: confetti, clearLink: clearLink
   }) : null;
   if (Panto) QUIET = QUIET.concat(Panto.quiet);
+  // שואלים רק על שמות שכבר היו שמורים כשהאפליקציה נפתחה, לא על מה שיקלידו עכשיו
+  if (ask.length) {
+    ask = ask.filter(function (x) { return x === 'p-setup' ? Panto && Panto.names().length : S.players.some(function (p) { return p.trim(); }); });
+    saveAsk();
+  }
 
   var returning = false;
   try { returning = !!localStorage.getItem('hamitchaze.v1') || !!localStorage.getItem('hamitchaze.panto'); } catch (e) {}

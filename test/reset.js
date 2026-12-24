@@ -34,21 +34,20 @@ const N = ['דנה', 'יוסי', 'נועה', 'איתי', 'רוני'];
     assert.equal(s.g.screen, 'reveal'); assert.ok(s.G, 'panto game saved');
     return s;
   }
-  function cleared(s, before, name) {
-    assert.deepEqual(s.g.players, ['', '', '', ''], 'imposter names cleared: ' + name);
-    assert.equal(s.g.imposters, 1, name);
-    assert.equal(s.g.screen, 'hub', name);
-    assert.ok(!s.g.resume && !s.g.round && !s.modal, 'no question about an old round: ' + name);
-    assert.deepEqual(s.p.players, [], 'panto names cleared: ' + name);
-    assert.equal(s.G, null, 'old panto game cleared: ' + name);
-    assert.equal(s.g.sound, false, 'settings stay: ' + name);
-    assert.deepEqual(s.g.cats, before.g.cats, name);
-    assert.deepEqual(s.g.used, before.g.used, 'used words stay: ' + name);
-    assert.ok(s.g.used.length, 'a word was used');
-  }
+  const sheet = () => page.innerText('#modal');
+  const last = async (s, before, name) => {
+    assert.ok(!s.g.resume && !s.g.round && !s.modal && s.G === null && s.g.screen === 'hub', 'old games dropped, no question on the picker: ' + name);
+    assert.deepEqual([s.g.players, s.p.players], [N, N], 'names not deleted without asking: ' + name);
+    assert.deepEqual([s.g.sound, s.g.cats, s.g.used], [false, before.g.cats, before.g.used], 'settings stay: ' + name);
+  };
+  const none = s => {
+    assert.deepEqual([s.g.players, s.g.imposters, s.p.players, s.modal], [['', '', '', ''], 1, [], false], 'names cleared in both games');
+    assert.equal(s.g.sound, false, 'settings stay');
+  };
 
   // אותו ערב: כלום לא נמחק
   let before = await evening();
+  assert.equal(await page.evaluate(() => localStorage.getItem('hamitchaze.ask')), '', 'first time: names typed now are never asked about');
   await ago(5.9);
   await page.goto(URL);
   let s = await st();
@@ -56,33 +55,56 @@ const N = ['דנה', 'יוסי', 'נועה', 'איתי', 'רוני'];
   await click('resume');
   assert.equal((await st()).g.round.word, before.g.round.word, 'round goes on');
 
-  // גרסה קודמת לא שמרה זמן: העדכון עצמו לא מוחק, והספירה מתחילה ממנו
-  await page.evaluate(() => { localStorage.removeItem('hamitchaze.last'); localStorage.setItem('hamitchaze.keep', '1'); });
+  await page.goto(URL); await click('discard');
+  s = await st();
+  assert.equal(s.g.screen, 'setup'); assert.ok(!s.modal, 'same evening: no question about the names');
+
+  // מגרסה קודמת אין זמן: הסיבוב הפתוח נמשך, ועל השמות שואלים
+  before = await evening();
+  await page.evaluate(() => { localStorage.removeItem('hamitchaze.last'); localStorage.removeItem('hamitchaze.ask'); localStorage.setItem('hamitchaze.keep', '1'); });
   await page.goto(URL);
   s = await st();
-  assert.deepEqual(s.g.players, N); assert.equal(s.g.screen, 'reveal', 'update in the middle of a round keeps it');
-  assert.ok(await page.evaluate(() => +localStorage.getItem('hamitchaze.last') > 0), 'counting starts');
+  assert.equal(s.g.screen, 'reveal', 'update keeps the round'); assert.ok(s.G && !s.modal);
+  await page.goto(URL); await click('discard');
+  assert.ok((await sheet()).includes('אותם שחקנים'), 'asked after an update from an older version');
 
-  // ערב אחר, גם אם נשאר סימון ישן של עדכון
+  // ערב אחר, אותם שחקנים
+  before = await evening();
   await ago(6.1);
   await page.evaluate(() => localStorage.setItem('hamitchaze.keep', '1'));
   await page.goto(URL);
-  cleared(await st(), before, 'reopened');
-  await page.goto(URL);
-  assert.deepEqual((await st()).g.players, ['', '', '', '']);
-  // ואפשר לשחק מיד בשני המשחקים
-  await click('pgame');
-  assert.equal((await st()).g.screen, 'p-setup', 'panto opens straight on its setup');
-  for (const n of N.slice(0, 4)) { await page.fill('#pname', n); await click('padd'); }
-  await click('pcats'); await click('pbegin');
-  assert.equal((await st()).g.screen, 'p-next');
+  await last(await st(), before, 'reopened');
+  await page.dblclick('.game-card >> nth=0'); await page.waitForTimeout(GAP);
+  for (const n of N) assert.ok((await sheet()).includes(n), 'the names are listed');
+  await page.mouse.click(5, 5); await page.keyboard.press('Escape');
+  assert.ok((await st()).modal, 'question waits for an answer');
+  await page.goto(URL); await click('go', 'setup');
+  assert.ok((await st()).modal, 'still asked after closing without answering');
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'names-ask.png') });
+  await click('samenames');
+  s = await st(); assert.deepEqual([s.g.players, s.g.imposters, s.modal], [N, 2, false], 'same players');
+  if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, 'names-setup.png') });
+  await click('go', 'hub'); await click('go', 'setup'); assert.ok(!(await st()).modal, 'asked once');
+  await click('go', 'hub'); await click('pgame'); assert.ok((await st()).modal, 'panto asks about its own list');
+  await click('samenames'); assert.deepEqual((await st()).p.players, N);
 
-  // האפליקציה נשארה פתוחה ברקע שבועיים
+  // ניקוי ידני, עם אישור
+  await click('askclear'); await click('close'); assert.deepEqual((await st()).p.players, N, 'cancel keeps the names');
+  await click('askclear'); await click('clearnames'); none(await st());
+  assert.equal(await page.locator('[data-a="askclear"]').count(), 0);
+  for (const n of N.slice(0, 4)) { await page.fill('#pname', n); await click('padd'); }
+  await click('pcats'); await click('pbegin'); assert.equal((await st()).g.screen, 'p-next', 'panto playable after clearing');
+
+  // האפליקציה נשארה פתוחה ברקע שבועיים, ובאים שחקנים חדשים
   before = await evening();
   await ago(24 * 14);
   await Promise.all([page.waitForNavigation(), page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); })]);
   await page.waitForFunction(() => window.__game && window.__game.screen === 'hub');
-  cleared(await st(), before, 'came back from the background');
+  await last(await st(), before, 'back from the background');
+  await click('go', 'setup'); await click('newnames'); none(await st());
+  await click('go', 'hub'); await click('pgame'); s = await st();
+  assert.ok(s.g.screen === 'p-setup' && !s.modal, 'new players: panto does not ask again');
+  await page.goto(URL); none(await st());
 
   // שעון שזז אחורה לא מוחק
   before = await evening();

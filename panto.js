@@ -469,7 +469,7 @@
         '<div class="panel"><h3>שחקנים <span class="count">' + n + '</span></h3>' +
         '<div class="chips">' + (chips || '<span class="hint">עוד אין שחקנים</span>') + '</div>' +
         '<div class="add-row"><input type="text" id="pname" maxlength="' + NAME_MAX + '" placeholder="שם של שחקן" autocomplete="off" enterkeyhint="done"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' +
-        '<button class="btn small" data-a="padd"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספה</button></div></div>' +
+        '<button class="btn small" data-a="padd"' + (n >= MAX_PLAYERS ? ' disabled' : '') + '>' + icon('plus') + 'הוספה</button></div>' + api.clearLink() + '</div>' +
         teams +
         '<div class="panel">' + timeRow +
         '<div class="field"><div class="label">אורך המשחק</div>' + seg('len', [['rounds', 'לפי סבבים'], ['points', 'עד נקודות']], P.len) +
@@ -856,6 +856,8 @@
     return {
       quiet: ['pok', 'pskip', 'pstart', 'pguess', 'pnone'],
       load: loadGame,
+      names: function () { return P.players; },
+      clearNames: function () { P.players = []; P.teams = null; P.teamNames = []; P.error = ''; saveSetup(); },
       playing: function () { return !!(G && !G.over) && TURN_SCREENS.indexOf(S.screen) !== -1; },
       onShow: function () { if (timed()) startClock(); },
       state: function () { return { P: P, G: G }; }
