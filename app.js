@@ -38,6 +38,38 @@
     localStorage.removeItem(KEEP_KEY); sessionStorage.removeItem(KEEP_KEY);
   } catch (e) {}
 
+  // ---------- ערב חדש ----------
+  // אחרי 6 שעות בלי משחק השמות והמשחקים שלא הסתיימו נמחקים. ההגדרות, הקטגוריות והמילים שכבר היו נשארות.
+  // בתוך אותו ערב הכול נשמר, כי הטלפון סוגר לפעמים את האפליקציה כשעוברים ממנה לרגע.
+  var USED_KEY = 'hamitchaze.last', FRESH_AFTER = 6 * 60 * 60 * 1000, stampedAt = 0;
+  function isStale() {
+    try { var t = +localStorage.getItem(USED_KEY); return t > 0 && Date.now() - t > FRESH_AFTER; } catch (e) { return false; }
+  }
+  function stamp() {
+    if (Math.abs(Date.now() - stampedAt) < 1000) return;
+    stampedAt = Date.now();
+    try { localStorage.setItem(USED_KEY, String(stampedAt)); } catch (e) {}
+  }
+  function editSaved(key, change) {
+    try {
+      var d = JSON.parse(localStorage.getItem(key) || 'null');
+      if (d) { change(d); localStorage.setItem(key, JSON.stringify(d)); }
+    } catch (e) {}
+  }
+  function startFresh() {
+    KEEP = null;
+    editSaved(STORE_KEY, function (d) { d.players = ['', '', '', '']; d.imposters = 1; d.screen = null; d.round = null; });
+    editSaved('hamitchaze.panto', function (d) { d.players = []; d.teams = null; d.teamNames = []; });
+    try { localStorage.removeItem('hamitchaze.panto.game'); } catch (e) {}
+  }
+  if (isStale()) startFresh();
+  stamp(); // בפעם הראשונה אין סימון, ואי אפשר לדעת ממתי השמות: סופרים מעכשיו
+  ['click', 'input'].forEach(function (t) { document.addEventListener(t, stamp, true); });
+  // האפליקציה חיכתה ברקע ולא נסגרה: טוענים מחדש, והניקוי קורה בטעינה
+  function checkStale() { if (document.visibilityState === 'visible' && isStale()) location.reload(); }
+  document.addEventListener('visibilitychange', checkStale);
+  window.addEventListener('pageshow', checkStale);
+
   // ---------- אחסון ----------
   function load() {
     try {
@@ -315,10 +347,10 @@
   }
   function openShare() { modal.innerHTML = shareSheet(); modal.hidden = false; }
 
-  var VERSION = '1.17';
+  var VERSION = '1.18';
   // מה חדש בגרסה הזאת: מוצג פעם אחת אחרי עדכון. מחליפים את הרשימה בכל גרסה.
   var NEWS = [
-    'הכניסה ל"המתחזה" ישירה עכשיו: בוחרים משחק ומתחילים, בלי מסך נוסף באמצע.'
+    'כל ערב מתחיל נקי: אחרי 6 שעות בלי משחק, שמות השחקנים מתאפסים לבד. ההגדרות נשארות.'
   ];
   var VER_KEY = 'hamitchaze.ver';
 
